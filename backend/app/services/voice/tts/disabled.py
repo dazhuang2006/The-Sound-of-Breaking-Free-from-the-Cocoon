@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from backend.app.services.tts.base import SpeechResult, TTSProvider, TTSUnavailableError
+from backend.app.services.voice.tts.base import SpeechResult, TTSProvider, TTSUnavailableError
 
 
 class DisabledTTSProvider(TTSProvider):

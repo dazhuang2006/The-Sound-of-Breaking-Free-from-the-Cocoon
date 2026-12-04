@@ -1,7 +1,10 @@
 """答疑 Agent 执行器：跑一轮、统计调用次数、返回结构化结果。
 
+
+
 会话记忆开启时（默认），只把"这一句新消息"交给 agent，历史由 checkpointer 按
-thread_id（= 会话 id）累积；关闭时退回"整段历史随请求传入"的旧行为。
+thread_id（= 会话 id）累积；关闭时退回"整段历史随请求传入"。
+长期记忆以固定 id 的 SystemMessage 注入，同 id 会被 `add_messages` 替换，不在会话里堆积。
 """
 
 from __future__ import annotations
@@ -11,10 +14,12 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
-from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.messages import AIMessage, BaseMessage, SystemMessage
 
-from backend.app.agent.build import aget_chat_agent
+from backend.app.agent.build import aget_agent
 from backend.app.core.settings import get_settings
+
+MEMORY_MESSAGE_ID = "soud-longterm-memory"
 
 
 @dataclass(frozen=True)
@@ -27,8 +32,15 @@ class AgentRunResult:
     thread_id: str = ""
 
 
-def _to_messages(question: str, history: list[dict[str, str]] | None) -> list[dict[str, str]]:
-    messages: list[dict[str, str]] = []
+def _to_messages(
+    question: str,
+    history: list[dict[str, str]] | None,
+    memory_block: str = "",
+) -> list[Any]:
+    messages: list[Any] = []
+    if memory_block.strip():
+        # 固定 id：checkpointer 里同一 id 的消息会被替换而不是追加
+        messages.append(SystemMessage(content=memory_block, id=MEMORY_MESSAGE_ID))
     for item in history or []:
         role = str(item.get("role") or "")
         content = str(item.get("content") or "").strip()
@@ -72,26 +84,28 @@ async def _history_len(agent: Any, config: dict[str, Any] | None) -> int:
     return len(values.get("messages", []) or [])
 
 
-async def run_chat_agent(
+async def async_run_agent(
     question: str,
     history: list[dict[str, str]] | None = None,
     *,
     thread_id: str | None = None,
+    memory_block: str = "",
 ) -> AgentRunResult:
     """执行一轮答疑；模型未配置时抛 MissingLLMConfigError（由节点转成提示）。"""
     settings = get_settings()
-    agent = await aget_chat_agent()
+    agent = await aget_agent()
 
     memory_on = bool(settings.checkpoint_enabled)
     tid = thread_id or uuid.uuid4().hex
-    config: dict[str, Any] | None = (
-        {"configurable": {"thread_id": tid}} if memory_on else None
-    )
+    # 熔断：agent 与 tools 交替执行，一步占两层；留一点余量给收尾
+    config: dict[str, Any] = {"recursion_limit": settings.agent_max_model_calls * 2 + 2}
+    if memory_on:
+        config["configurable"] = {"thread_id": tid}
 
     start = await _history_len(agent, config)
     started = time.perf_counter()
     state = await agent.ainvoke(
-        {"messages": _to_messages(question, None if memory_on else history)},
+        {"messages": _to_messages(question, None if memory_on else history, memory_block)},
         config=config,
     )
     duration_ms = int((time.perf_counter() - started) * 1000)

@@ -13,9 +13,9 @@ import wave
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app.services.asr.base import ASRProvider, TranscriptionResult
-from backend.app.services.asr.disabled import DisabledASRProvider
-from backend.app.services.audio import sniff_audio
+from backend.app.services.voice.asr.base import ASRProvider, TranscriptionResult
+from backend.app.services.voice.asr.disabled import DisabledASRProvider
+from backend.app.services.voice.audio import sniff_audio
 
 
 def make_wav(seconds: float = 1.0, sample_rate: int = 16000) -> bytes:
@@ -157,14 +157,14 @@ def test_transcribe_rejects_too_long(client: TestClient, account: dict, use_asr,
 
 
 def test_disabled_asr_returns_503(client: TestClient, account: dict, use_asr):
-    use_asr(DisabledASRProvider("未安装 FunASR"))
+    use_asr(DisabledASRProvider("ASR 未启用"))
     response = client.post(
         "/api/v1/audio/transcribe",
         files={"file": ("voice.wav", make_wav(0.5), "audio/wav")},
         headers=account["headers"],
     )
     assert response.status_code == 503
-    assert "FunASR" in response.json()["detail"]
+    assert "未启用" in response.json()["detail"]
 
 
 def test_asr_timeout_returns_504(client: TestClient, account: dict, use_asr, audio_settings):

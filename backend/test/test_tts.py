@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app.services.tts.base import SpeechResult, TTSProvider
-from backend.app.services.tts.disabled import DisabledTTSProvider
+from backend.app.services.voice.tts.base import SpeechResult, TTSProvider
+from backend.app.services.voice.tts.disabled import DisabledTTSProvider
 
 
 class FakeTTS(TTSProvider):

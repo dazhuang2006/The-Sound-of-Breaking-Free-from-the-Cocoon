@@ -23,6 +23,28 @@ from backend.app.schemas.followup import FollowupRecordCreate, VoiceDraft
 from backend.app.services.llm import LLMClient, LLMError
 from backend.app.services.safety import ensure_disclaimer, review_output
 
+# 任务说明放在 user 消息里：全项目只保留 Agent 那一条 system prompt。
+_SUMMARY_TASK = """你在整理一份居家康复的阶段性随访小结，只做客观记录整理。
+
+要求：
+1. 只描述记录中出现的现象，不夸大改善，不做医疗评定，不判断病因；
+2. 结构固定为：总体情况 / 值得注意的变化 / 下周可尝试的做法 / 建议就医的情形；
+3. 用清晰、客观的记录语言，避免"治愈""恢复正常"等表述；
+4. 若数据太少，明确说明"记录不足，仅供参考"；
+5. 不要自行输出免责声明，服务端会追加。"""
+
+_VOICE_DRAFT_TASK = """把家长口述整理成随访记录 JSON，只做结构化整理。
+
+规则：
+1. 只使用家长明确说出的信息，不推断、不补充、不评价；
+2. 家长没有提到的字段必须为 null，不要用"正常""良好"等词填空；
+3. 不判断疾病、康复水平、情绪原因，也不要把家长的猜测写成事实；
+4. 日期只保留家长明确说出的 YYYY-MM-DD，否则返回 null；
+5. 只输出一个 JSON 对象，不要 Markdown 代码块，不要解释。
+
+字段（全部为字符串或 null）：date、daily_activities、training_content、
+behavior_observations、emotional_state、communication_performance、parent_notes。"""
+
 logger = get_logger(__name__)
 
 
@@ -189,9 +211,7 @@ class FollowupService:
         if not text:
             raise ValueError("转写文本不能为空")
 
-        from backend.app.agent.prompts import VOICE_DRAFT_SYSTEM, VOICE_DRAFT_USER
-
-        prompt = VOICE_DRAFT_SYSTEM + "\n\n" + VOICE_DRAFT_USER.format(transcription=text)
+        prompt = f"{_VOICE_DRAFT_TASK}\n\n【家长口述原文】\n{text}"
         try:
             response = await self.llm.chat(
                 [{"role": "user", "content": prompt}],
@@ -235,17 +255,14 @@ class FollowupService:
     def _build_prompt(
         child: Child, metrics: dict[str, Any], records_text: str, days: int
     ) -> str:
-        from backend.app.agent.prompts import SUMMARY_SYSTEM, SUMMARY_USER_TEMPLATE
-
         return (
-            SUMMARY_SYSTEM
-            + "\n\n"
-            + SUMMARY_USER_TEMPLATE.format(
-                nickname=child.nickname,
-                period=f"近 {days} 天（{metrics['period_start']} ~ {metrics['period_end']}）",
-                metrics="\n".join(f"- {key}: {value}" for key, value in metrics.items()),
-                records=records_text,
-            )
+            f"{_SUMMARY_TASK}\n\n"
+            f"【孩子】{child.nickname}\n"
+            f"【统计区间】近 {days} 天（{metrics['period_start']} ~ {metrics['period_end']}）\n"
+            "【汇总指标】\n"
+            + "\n".join(f"- {key}: {value}" for key, value in metrics.items())
+            + f"\n\n【每日记录摘要】\n{records_text}\n\n"
+            "请生成阶段性随访小结。"
         )
 
     @staticmethod

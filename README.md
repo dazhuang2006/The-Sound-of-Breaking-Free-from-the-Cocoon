@@ -11,7 +11,7 @@
 
 | 资料 | 位置 | 说明 |
 | --- | --- | --- |
-| 应用代码 | [`backend/`](backend/)、[`frontend/`](frontend/)、[`tools/`](backend/tools/)、[`test/`](backend/test/) | FastAPI + LangGraph 后端、Vue3 前端、模型可调用的工具、92 个测试 |
+| 应用代码 | [`backend/`](backend/)、[`frontend/`](frontend/)、[`tools/`](backend/tools/)、[`test/`](backend/test/) | FastAPI + LangGraph 后端、Vue3 前端、模型可调用的工具、96 个测试 |
 | RAG 知识库 | [`backend/knowledge/`](backend/knowledge/) | 20 篇 Markdown（KB-01…KB-20），带来源分级与审核状态，约 251 个检索块 |
 | 部署与设计文档 | [`docs/`](docs/) | 部署清单、设计系统、2D 游戏设计、界面截图 |
 
@@ -62,7 +62,7 @@
 | --- | --- |
 | LLM | DeepSeek API（OpenAI 兼容）、JSON 结构化输出 |
 | Agent 编排 | LangGraph 1.x 主工作流 + 条件路由 |
-| RAG | BGE-M3（可切换）/ 特征哈希降级、Milvus / 内存向量库、混合检索 |
+| RAG | 云端嵌入接口（SiliconFlow / OpenAI 兼容）/ 特征哈希降级、Milvus / 内存向量库、混合检索 |
 | 后端 | FastAPI、Pydantic v2、SQLAlchemy 2.0 Async ORM |
 | 数据 | MySQL 8（默认 SQLite 开发）、Redis 缓存（默认自动降级） |
 | 前端 | Vue 3、Vite、Axios、Vue Router |
@@ -83,31 +83,36 @@ soud/
 │   │   ├── api/routes/         # auth / children / chat / training / game / followup / knowledge / memory / safety
 │   │   ├── agent/
 │   │   │   ├── graphs/main_graph.py # 主图 + 答疑子图装配（答疑按配置三选一）
-│   │   │   ├── build.py        # create_agent：工具 + 熔断 + 上下文压缩 + checkpointer
+│   │   │   ├── build.py        # create_agent + 中间件（记忆 / 熔断 / 上下文压缩）+ checkpointer
 │   │   │   ├── runner.py       # 跑一轮：thread_id、调用统计
 │   │   │   ├── qa.py           # 答疑节点（Agent / 暂不可用 两态）
 │   │   │   ├── store/persistence.py # AsyncSqliteSaver，会话记忆落盘
 │   │   │   ├── nodes.py        # 9 个节点（含安全拦截与路由、游戏回合入口）
 │   │   │   ├── state.py        # 状态定义
-│   │   │   ├── prompts.py      # 角色、答疑、随访 Prompt
+│   │   │   ├── prompts.py      # 全项目唯一的 system prompt（工具 Agent 人设）
 │   │   │   └── context.py      # 工具运行上下文（ContextVar）
-│   │   └── services/
-│   │       ├── llm.py          # DeepSeek 客户端 + 离线 Mock
-│   │       ├── embeddings.py   # BGE-M3 / HTTP / 特征哈希
-│   │       ├── vectorstore.py  # Milvus / 内存索引
-│   │       ├── knowledge.py    # 切分、入库、混合检索、引用
+│   │   └── services/          # 服务层按领域分包
+│   │       ├── llm.py          # LLM 客户端：云端（LangChain）+ 离线 Mock
 │   │       ├── safety.py       # 医疗安全规则引擎（输入 + 输出两层）
-│   │       ├── training.py     # 情景训练状态机
-│   │       ├── training_scripts.py # 六类场景脚本
-│   │       ├── game_worlds.py  # 2D 世界配置：房间 / 角色 / 热点 / 任务绑定
-│   │       ├── training_world.py # 游戏存档（房间、坐标、已观察热点）
-│   │       ├── training_judge.py # DeepSeek 语义复判（可选，只增不减）
 │   │       ├── followup.py     # 每日记录、指标聚合、阶段小结、语音草稿
 │   │       ├── memory.py       # 跨会话长期记忆：按用户去重、检索、prompt 块
-│   │       ├── audio.py        # 音频头/大小/时长校验（ffmpeg）
-│   │       ├── asr/            # ASR Provider：FunASR / HTTP / disabled
 │   │       ├── chat.py         # 会话编排：上下文 → 图 → 落库 → 缓存
-│   │       └── container.py    # 服务容器与启动自检
+│   │       ├── cache.py        # Redis / 进程内缓存
+│   │       ├── container.py    # 服务容器与启动自检
+│   │       ├── rag/            # 检索链路
+│   │       │   ├── embeddings.py   # 云端嵌入 / 特征哈希
+│   │       │   ├── vectorstore.py  # Milvus / 内存索引
+│   │       │   └── knowledge.py    # 切分、入库、混合检索、引用
+│   │       ├── training/       # 训练与 2D 世界
+│   │       │   ├── engine.py       # 情景训练状态机
+│   │       │   ├── scripts.py      # 六类场景脚本
+│   │       │   ├── judge.py        # 语义复判（可选，只增不减）
+│   │       │   ├── world.py        # 游戏存档（房间、坐标、已观察热点）
+│   │       │   └── game_worlds.py  # 2D 世界配置：房间 / 角色 / 热点 / 任务绑定
+│   │       └── voice/          # 语音链路
+│   │           ├── audio.py        # 音频头/大小/时长校验（ffmpeg）
+│   │           ├── asr/            # ASR Provider：云端 HTTP / disabled
+│   │           └── tts/            # TTS Provider：SiliconFlow / disabled
 │   ├── tools/                  # 模型可调用的工具：@tool 函数 + TOOLS_CHAT 注册表
 │   │   ├── knowledge.py        # search_knowledge
 │   │   ├── safety.py           # check_safety / review_reply
@@ -118,7 +123,7 @@ soud/
 │   ├── data/                   # 运行时数据：SQLite、向量索引、音频临时文件（不入库）
 │   ├── requirements/           # base / dev / asr / rag 四份依赖清单
 │   ├── scripts/                # 入库、演示数据、端到端冒烟
-│   ├── test/                   # 92 个测试
+│   ├── test/                   # 96 个测试
 │   └── __init__.py             # 让 backend 成为包，内部导入统一走 backend.app.*
 ├── frontend/                   # Vue3 前端（工作台 / 档案 / 答疑 / 2D 游戏 / 随访 / 设置）
 │   ├── src/styles.css          # 星星的孩子设计系统：主题变量 + 统一组件样式
@@ -156,13 +161,13 @@ soud/
 
 | 配置 | 走的路径 | 结果 |
 | --- | --- | --- |
-| `LLM_PROVIDER=deepseek` + 有 key | `create_agent(model, TOOLS_CHAT)`，模型自己决定查知识库 / 查档案 / 查安全 | 答案 + 引用 + 工具轨迹 |
-| `LLM_PROVIDER=deepseek` + 没 key | 直接返回「大模型暂不可用」，说清缺什么、怎么补 | 不编答案，不报 500 |
-| `LLM_PROVIDER=mock` | 确定性自省子图（Plan→Retrieve→Grade→Draft→Critique） | 离线演示与测试，元数据里标 `mocked` |
+| 配了可用模型（DeepSeek 优先，其次 SiliconFlow） | `create_agent(model, TOOLS_CHAT, middleware=…)` 生成的 ReAct 图，模型自己决定查知识库 / 查档案 / 查安全 | 答案 + 引用 + 工具轨迹 |
+| 显式指定 `deepseek` / `siliconflow` 但没 key | 直接返回「大模型暂不可用」，说清缺什么、怎么补 | 不编答案，不报 500 |
+| `LLM_PROVIDER=mock`（或 auto 且没有任何 key） | 确定性自省子图（Plan→Retrieve→Grade→Draft→Critique） | 离线演示与测试，元数据里标 `mocked` |
 
 无论走哪条，安全拦截、情景训练、随访记录仍是规则驱动的确定性节点，模型不参与这些判定；回答最后统一过 `review_output` + 免责声明。
 
-**长期记忆与上下文管理**（只有真实模型的 Agent 路径用到，mock 子图是无状态的）：
+**长期记忆与上下文管理**（会话记忆、上下文压缩只对真实模型的 Agent 路径生效；长期记忆的读取与注入两条链路都有，自动写入需要真实模型）：
 
 - **会话记忆**：`AsyncSqliteSaver` 落在 `backend/data/checkpoints.sqlite3`，`thread_id` 就是会话 id。
   同一会话第二轮只发新消息，历史由 checkpointer 累积；`CHECKPOINT_ENABLED=false` 时退回
@@ -179,8 +184,9 @@ soud/
 | --- | --- |
 | 写入 | 模型在对话里调 `remember_memory`（偏好/事实/关注点/目标），或家长在接口里手动加 |
 | 去重 | 同一用户下内容哈希相同只保留一条，重复写只更新重要度 |
-| 读取 | `MemoryService.prompt_block()` 每轮按问题关键词取 top 5，拼进 system prompt 最前面（`dynamic_prompt`，不写进 checkpoint） |
+| 读取 | `MemoryService.prompt_block()` 每轮按问题关键词取 top 5，由 `runner` 以固定 id 的 `SystemMessage` 注入（同 id 会被替换，不在会话里堆积） |
 | 撤回 | `GET /api/v1/memories` 查看、`POST` 手动添加、`DELETE /api/v1/memories/{id}` 删除 |
+| 前端 | 左侧「长期记忆」页（`/memories`）：分组列表、手动添加、逐条删除；答疑气泡上会显示「参考 N 条长期记忆」 |
 | 隔离 | 所有查询强制带 `user_id`，A 家长的记忆不会出现在 B 家长的回答里 |
 
 离线 mock 链路也会把记忆拼进 `ROLE_SYSTEM`，所以没有真实模型时同样能感觉到"它记得我"。
@@ -203,7 +209,7 @@ soud/
 | `--color-text-secondary` | `#8C786A` | 次要信息 |
 | `--color-border` | `#EFE1D4` | 分隔与描边 |
 
-- **管理后台**：左侧导航 + 顶部工具栏 + 卡片式内容，圆角 14–26px、柔和阴影；工作台 / 儿童档案 / AI 答疑 / 康复随访 / 系统设置五页。
+- **管理后台**：左侧导航 + 顶部工具栏 + 卡片式内容，圆角 14–26px、柔和阴影；工作台 / 儿童档案 / AI 答疑 / 康复随访 / 长期记忆 / 系统设置（外加两个沉浸式入口：2D 情景模拟与文字训练）。
 - **儿童游戏**：独立沉浸式路由（`/game`），不显示后台侧边栏；游戏内部沿用 2D 等距卡通与马卡龙配色，只有入口页与品牌色衔接。
 - **组件规范**：`.btn`（primary / secondary / ghost / soft / danger / small / block）、`.input`、`.card`、`.badge`、`.modal`、`.state-block`（loading / empty / error）、`.switch`、`.chart-*` 全部来自同一份 `styles.css`，页面不硬编码颜色。
 - **动效与无障碍**：页面淡入、卡片浮起、气泡出现、进度条过渡；支持系统的 `prefers-reduced-motion`，设置页还可手动关闭动效。
@@ -238,7 +244,7 @@ flowchart TB
     end
 
     GRAPH --> LLM["DeepSeek / Mock"]
-    RAG --> EMB["BGE-M3 / Hash"]
+    RAG --> EMB["云端嵌入 / Hash"]
     RAG --> VS[("Milvus / 内存索引")]
     API --> DB[("MySQL / SQLite")]
     API --> RD[("Redis / 内存缓存")]
@@ -249,7 +255,7 @@ flowchart TB
 | 组件 | 生产 | 默认 / 降级 |
 | --- | --- | --- |
 | LLM | DeepSeek | Mock 模板（`meta.mocked=true` 明确标记） |
-| Embedding | BGE-M3 / HTTP | 字符 n-gram 特征哈希（确定性、可测试） |
+| Embedding | 云端接口（`EMBEDDING_PROVIDER=http`） | 字符 n-gram 特征哈希（确定性、可测试） |
 | 向量库 | Milvus | 内存索引 + JSON 持久化 |
 | 关系库 | MySQL | SQLite + WAL |
 | 缓存 | Redis | 进程内 TTL 缓存 |
@@ -258,7 +264,7 @@ flowchart TB
 
 ## 4. LangGraph 工作流
 
-一个主图（安全审核 + 意图路由）+ 一个**自反思答疑子图** + 训练/随访/闲聊分支。答疑还有一条工具 Agent 支路（`LLM_PROVIDER=deepseek` 且配了 Key 时启用），安全/训练/随访始终走确定性节点：
+一个主图（安全审核 + 意图路由）+ 一个**自反思答疑子图** + 训练/随访/闲聊分支。答疑还有一条工具 Agent 支路（配了真实模型时启用，provider 优先级 **DeepSeek → SiliconFlow**），安全/训练/随访始终走确定性节点：
 
 ```mermaid
 flowchart LR
@@ -308,10 +314,15 @@ flowchart TD
 - **自审是确定性规则**（回答长度、是否带 `[n]` 引用、与提问的词法重合度、是否有检索证据），不依赖模型自我评价，结果可复现；
 - **执行轨迹可展示**：每个节点把摘要写进 `state.trace`，最终随响应返回 `meta.agent_trace`，前端或架构图可以直接画出来。
 
-**答疑的第二条支路（工具 Agent）**：`LLM_PROVIDER=deepseek` 且配了 Key 时，`qa` 节点换成 `create_agent(model, TOOLS_CHAT)`：
+**答疑的第二条支路（工具 Agent）**：配了真实模型时，`qa` 节点换成 `build.py` 里 `create_agent(...)` 装配出的图（模型调用与 `tools` 循环由框架生成，不手写节点）：
 
-- 模型自己决定调 `search_knowledge` / `get_child_profile` / `check_safety` 等工具，`meta.agent_trace` 里能看到调用顺序；
-- 带**会话记忆**（checkpoint，`thread_id`=会话 id）、**上下文压缩**（超 4 万 token 清旧工具结果）、**跨会话长期记忆**（`user_memories` 按用户注入 system prompt）；
+```text
+model ⇄ tools   （ReAct 循环，框架内部实现）
+```
+
+- `create_agent(model, TOOLS_CHAT, system_prompt=SYSTEM_PROMPT, checkpointer, middleware)`；中间件只保留模型/工具调用熔断与上下文压缩（`ClearToolUsesEdit`）；
+- 模型优先级 **DeepSeek → SiliconFlow → mock**，由 `settings.llm_active_provider` 解析；
+- 长期记忆由 `runner` 以固定 id 的 `SystemMessage` 注入；会话历史交给 `AsyncSqliteSaver`（`thread_id` = 会话 id）；
 - 没配 Key 时直接回一句「大模型暂不可用」，不假装有模型。
 
 意图路由是可解释的规则，而不是让 LLM 猜：
@@ -431,6 +442,12 @@ flowchart TD
 
 ### 6.1 本地运行（零外部依赖）
 
+> **Windows 一键方式**：先双击 `setup.bat` 配环境（建 `.venv`、装后端/前端依赖、构建前端、重建知识库索引），
+> 之后双击 `start.bat` 启动。两个脚本都固定使用 `.venv\Scripts\python.exe`，不会落到系统 Python 上。
+> `setup.bat` 可重复执行，改了依赖或重装系统后跑一遍即可。
+
+手动方式（macOS / Linux 或想自己控制每一步）：
+
 ```bash
 python -m venv .venv && .venv\Scripts\activate     # Windows
 # source .venv/bin/activate                        # macOS / Linux
@@ -472,17 +489,35 @@ pnpm dev     # http://localhost:5173（已配置 /api 代理到 8000）
 
 ### 6.2 接入真实模型
 
-```bash
-# .env
-LLM_PROVIDER=deepseek
-DEEPSEEK_API_KEY=sk-xxxx
+```env
+# 优先级：DeepSeek → SiliconFlow → mock
+LLM_PROVIDER=auto
+DEEPSEEK_API_KEY=sk-xxxx          # 第一优先级（官方 https://api.deepseek.com）
+DEEPSEEK_MODEL=deepseek-flash
 
-# 有 GPU / 本地模型时
-pip install -r backend/requirements/rag.txt
-EMBEDDING_PROVIDER=bge-m3
+# 备用：任何 OpenAI 兼容端点，填了 key 才会被选中
+SILICONFLOW_API_KEY=
+SILICONFLOW_BASE_URL=https://api.siliconflow.cn/v1
+SILICONFLOW_MODEL=deepseek-ai/DeepSeek-V3
+```
+
+两个都配了也只会用 DeepSeek；想强制用备用端点，把 `LLM_PROVIDER=siliconflow` 写死即可。
+
+> 变量名也接受通用写法：`LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL`（与 `DEEPSEEK_*` 等价，
+> `DEEPSEEK_*` 优先）。`/health` 里的 `llm` 与 `llm_model` 能直接看到当前生效的是哪个。
+
+```bash
+# 向量化走云端：任何 OpenAI 兼容的 /embeddings 接口都行
+EMBEDDING_PROVIDER=http
+EMBEDDING_HTTP_URL=https://api.siliconflow.cn/v1
+EMBEDDING_HTTP_MODEL=BAAI/bge-m3
+EMBEDDING_DIM=1024
 VECTOR_BACKEND=milvus
 MILVUS_URI=http://127.0.0.1:19530
 ```
+
+> 项目只保留云端模型：本地 FunASR / BGE-M3 的 provider 与依赖已移除，
+> `EMBEDDING_PROVIDER` 只剩 `hash`（离线兜底）和 `http`（云端）两种。
 
 重新入库：`python -m backend.scripts.ingest_kb`。
 
@@ -526,7 +561,7 @@ GRANT ALL PRIVILEGES ON pojian.* TO 'pojian'@'localhost';
 
 - 密钥泄露后的处理：改 `.env` 里的值并重启，已签发的 JWT 会立即全部失效。
 
-### 6.5 语音输入与 FunASR（可选）
+### 6.5 语音输入（云端 ASR）
 
 随访页和答疑页都有麦克风入口，完整链路：
 
@@ -540,28 +575,7 @@ GRANT ALL PRIVILEGES ON pojian.* TO 'pojian'@'localhost';
 ![语音随访](docs/screenshots/voice.png)
 
 **未启用 ASR 时不会伪造结果**：默认 `ASR_PROVIDER=disabled`，上传接口返回 503 并说明如何配置。
-
-本机 / 服务器部署 FunASR：
-
-```bash
-# 建议 Python 3.10-3.12；先装 torch 与 torchaudio
-pip install torch torchaudio
-pip install -r backend/requirements/asr.txt
-```
-
-`.env`：
-
-```env
-ASR_PROVIDER=funasr
-ASR_MODEL=paraformer-zh
-ASR_VAD_MODEL=fsmn-vad
-ASR_PUNC_MODEL=ct-punc
-ASR_DEVICE=cpu
-ASR_LANGUAGE=zh
-```
-
-首次识别会下载模型权重（需要网络与磁盘空间），之后复用缓存。也可以接云端，例如硅基流动
-（OpenAI 兼容、国内直连、中文效果好）：
+项目只保留云端识别（本地 FunASR provider 已移除），例如硅基流动（OpenAI 兼容、国内直连、中文效果好）：
 
 ```env
 ASR_PROVIDER=http
@@ -584,8 +598,7 @@ ASR_HTTP_TRUST_ENV=false
 - 日志只记录大小、时长、字符数，不记录转写正文；
 - 草稿接口不写数据库，只有家长点「确认并保存」才落库。
 
-> 当前开发环境已通过**硅基流动 SenseVoiceSmall** 接通云端 ASR，密钥只放在 `.env`；
-> 本机没有安装 `torchaudio/funasr`，所以本地 FunASR 路径未验证，但仍保留为可切换 Provider。
+> 当前开发环境已通过**硅基流动 SenseVoiceSmall** 接通云端 ASR，密钥只放在 `.env`。
 > 真实测试：上传 5.5 秒中文 WAV / WebM，返回「欢迎大家来体验达摩院推出的语音识别模型。」
 
 ### 6.6 AI 回答朗读（TTS）
@@ -712,7 +725,7 @@ ngrok 提示页，点 “Visit Site” 即可；前端已在 Axios 里带上 `ng
 ## 9. 测试与验证
 
 ```bash
-python -m pytest -q               # 92 passed
+python -m pytest -q               # 96 passed
 python -m backend.scripts.smoke_e2e  # 对运行中的服务跑完整链路
 ```
 
@@ -741,9 +754,12 @@ python -m backend.scripts.smoke_e2e  # 对运行中的服务跑完整链路
 
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
-| `LLM_PROVIDER` | `mock` | `mock` / `deepseek` |
+| `LLM_PROVIDER` | `auto` | `auto`（DeepSeek → SiliconFlow → mock）/ `mock` / `deepseek` / `siliconflow` |
+| `DEEPSEEK_API_KEY` | 空 | 第一优先级，最高；也可写成 `LLM_API_KEY` |
+| `DEEPSEEK_MODEL` | `deepseek-flash` | 也可写成 `LLM_MODEL` |
+| `SILICONFLOW_API_KEY` | 空 | 第二优先级（OpenAI 兼容备用端点） |
 | `DEEPSEEK_API_KEY` | 空 | 为空时自动降级 Mock |
-| `EMBEDDING_PROVIDER` | `hash` | `hash` / `bge-m3` / `http` |
+| `EMBEDDING_PROVIDER` | `hash` | `hash`（离线兜底）/ `http`（云端接口） |
 | `VECTOR_BACKEND` | `memory` | `memory` / `milvus` |
 | `DATABASE_URL` | SQLite | `mysql+aiomysql://...` |
 | `CACHE_ENABLED` | `true` | Redis 不可用时自动使用进程内缓存 |
@@ -756,7 +772,7 @@ python -m backend.scripts.smoke_e2e  # 对运行中的服务跑完整链路
 | `AGENT_CONTEXT_TRIGGER_TOKENS` | 40000 | 超过就压缩较早的工具结果 |
 | `LLM_TRUST_ENV` | `false` | 关掉 httpx 代理探测（`NO_PROXY` 带 `[::1]` 时会报 InvalidURL） |
 | `TRAINING_MAX_HINT_LEVEL` | 2 | 分层提示层数（第 3 次给示范） |
-| `GAME_LLM_JUDGE` | `true` | 2D 游戏里的儿童回答是否允许 DeepSeek 语义复判（仅 `LLM_PROVIDER=deepseek` 生效） |
+| `GAME_LLM_JUDGE` | `true` | 2D 游戏里的儿童回答是否允许真实模型做语义复判（`LLM_PROVIDER=mock` 时无效） |
 
 ---
 
@@ -766,11 +782,10 @@ python -m backend.scripts.smoke_e2e  # 对运行中的服务跑完整链路
 
 - `knowledge/` 是**待专业审核的知识库**（KB-01…KB-20，251 个检索块）：每篇带来源分级（A 国家规范 / B 专家共识与循证报告 / C 实践建议）和「待专业审核」状态，上线前必须由儿童保健科 / 发育行为科专业人员逐条审核；
 - 系统不做诊断、不做康复评定、不给用药建议，不能替代医生与持证康复师；
-- 默认的 hash 向量只保证链路可跑通，不具备语义泛化能力，生产请切 BGE-M3 或远程嵌入；
+- 默认的 hash 向量只保证链路可跑通，不具备语义泛化能力，生产请切云端嵌入接口（`EMBEDDING_PROVIDER=http`）；
 - Mock 模式只是模板生成，响应里会标记 `mocked: true`，不要用于真实业务；
 - **ASR 默认 `disabled`**，未配置时上传接口返回 503 而不是伪造识别结果；
-  当前开发环境已通过硅基流动 SenseVoiceSmall 接通（Key 在 `.env`），本地 FunASR 权重未安装。
-  测试中的 Fake Provider 仅用于验证接口契约；
+  当前开发环境已通过硅基流动 SenseVoiceSmall 接通（Key 在 `.env`）；测试中的 Fake Provider 仅用于验证接口契约；
 - **TTS 优先使用云端 CosyVoice2**，失败才回退浏览器系统语音；音色与效果取决于所选 Provider 与语音包。
 
 **下一步可以做的**
@@ -779,7 +794,7 @@ python -m backend.scripts.smoke_e2e  # 对运行中的服务跑完整链路
 2. RAG 评估集（100 条家长真实问题 + 标准片段），持续跟踪 Recall@K 与无答案拒答率；
 3. 知识库审核工作流（草稿 / 审核 / 发布三态 + 审核人字段）；
 4. 安全分类器与规则并行（LLM 判别隐晦的自伤风险表述）；
-5. ASR 真机部署：下载 FunASR 权重、验证中文识别效果，再考虑流式识别与 GPU；
+5. 云端 ASR 真机验证：长音频、方言口音、嘈杂环境下的识别效果，再考虑流式识别；
 6. 可观测性：OpenTelemetry + 每次生成的 trace（检索片段、Prompt 版本、token 消耗）；
 7. 前端：会话搜索、随访趋势图、无障碍与移动端适配。
 
@@ -807,12 +822,12 @@ python -m backend.scripts.smoke_e2e  # 对运行中的服务跑完整链路
 8. [《孤独症儿童关爱促进行动实施方案（2024—2028年）》](https://zc.gjzwfw.gov.cn/art/2024/9/26/art_14_76475.html)
 9. [《中华人民共和国个人信息保护法》](http://www.npc.gov.cn/npc/c2/c30834/202108/t20210820_313088.html)
 
-项目自有内容：六类情景训练脚本、随访字段、2D 游戏世界配置来自 [`app/services/`](backend/app/services/)，属于产品设计，不替代临床指南。
+项目自有内容：六类情景训练脚本、随访字段、2D 游戏世界配置来自 [`backend/app/services/`](backend/app/services/)，属于产品设计，不替代临床指南。
 
 ### 12.3 当前状态（2026-12-04）
 
-- 代码：92 个测试通过（`python -m pytest -q`），端到端冒烟覆盖答疑→安全拦截→训练→随访。
-- 大模型：统一入口 `core/llm.py`；`deepseek` 走工具 Agent，`mock` 走确定性自省子图，无 Key 时明确提示不可用。
+- 代码：96 个测试通过（`python -m pytest -q`），端到端冒烟覆盖答疑→安全拦截→训练→随访。
+- 大模型：统一入口 `core/llm.py`，provider 优先级 DeepSeek → SiliconFlow → mock；配了模型走 LangGraph 工具 Agent，否则走确定性自省子图。
 - 记忆：会话级 checkpoint + 跨会话 `user_memories`（按用户隔离、可删除）。
 - 知识库：`backend/knowledge/` 20 篇 Markdown、约 251 个检索块；待专业审核。
 - 文档：架构图用 README 内嵌 Mermaid 维护，不再维护 PNG 副本。

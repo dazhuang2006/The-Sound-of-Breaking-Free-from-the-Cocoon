@@ -39,6 +39,12 @@ const routes = [
     meta: { title: '康复随访', subtitle: '记录—整理—确认，三步留下可回看的变化' }
   },
   {
+    path: '/memories',
+    name: 'memories',
+    component: () => import('./views/MemoriesView.vue'),
+    meta: { title: '长期记忆', subtitle: '跨会话记住的偏好与事实，随时可以删除' }
+  },
+  {
     path: '/settings',
     name: 'settings',
     component: () => import('./views/SettingsView.vue'),

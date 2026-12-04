@@ -10,8 +10,8 @@ from backend.app.api.deps import CurrentUser, ServicesDep
 from backend.app.core.logging import get_logger
 from backend.app.schemas.audio import AudioHealthResponse, TranscriptionResponse
 from backend.app.schemas.tts import SpeechRequest, TTSHealthResponse
-from backend.app.services.asr import ASRError, ASRUnavailableError
-from backend.app.services.audio import (
+from backend.app.services.voice.asr import ASRError, ASRUnavailableError
+from backend.app.services.voice.audio import (
     ALLOWED_FORMATS,
     AudioDecodeError,
     AudioValidationError,
@@ -21,7 +21,7 @@ from backend.app.services.audio import (
     probe_duration,
     sniff_audio,
 )
-from backend.app.services.tts import TTSError, TTSUnavailableError
+from backend.app.services.voice.tts import TTSError, TTSUnavailableError
 
 logger = get_logger(__name__)
 

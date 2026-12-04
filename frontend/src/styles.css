@@ -2277,6 +2277,96 @@ input[type="range"]::-moz-range-thumb {
 }
 
 /* ==========================================================================
+   8.5 长期记忆
+   ========================================================================== */
+
+.memory-group {
+  margin-top: 16px;
+}
+
+.memory-group-title {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--color-text-secondary);
+  margin-bottom: 8px;
+}
+
+.memory-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-surface);
+}
+
+.memory-item + .memory-item {
+  margin-top: 8px;
+}
+
+.memory-main {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.memory-kind {
+  flex: none;
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--color-secondary-soft);
+  color: var(--color-success);
+}
+
+.memory-text {
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+.memory-side {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.memory-date {
+  font-size: 11px;
+  color: var(--color-text-secondary);
+}
+
+.icon-btn {
+  border: none;
+  background: transparent;
+  color: var(--color-text-secondary);
+  padding: 6px;
+  border-radius: 10px;
+  cursor: pointer;
+  display: inline-grid;
+  place-items: center;
+  transition: background 0.15s, color 0.15s;
+}
+
+.icon-btn:hover {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.empty-memory {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 28px 12px 18px;
+  text-align: center;
+  color: var(--color-text-secondary);
+}
+
+/* ==========================================================================
    9. 文字版情景训练（保留原功能）
    ========================================================================== */
 

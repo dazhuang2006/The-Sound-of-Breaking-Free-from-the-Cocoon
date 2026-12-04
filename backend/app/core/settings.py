@@ -11,7 +11,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import AliasChoices, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/app/core/config.py → backend/（data、knowledge 都以它为准，不依赖启动目录）
@@ -33,6 +33,7 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False,
+        populate_by_name=True,
     )
 
     # ---------- 应用 ----------
@@ -56,11 +57,26 @@ class Settings(BaseSettings):
     cache_ttl_seconds: int = 1800
 
     # ---------- LLM ----------
-    llm_provider: Literal["mock", "deepseek"] = "mock"
-    deepseek_api_key: str = ""
-    deepseek_base_url: str = "https://api.deepseek.com"
+    # auto：按 deepseek → siliconflow 的优先级自动选第一个配了 key 的；都没有就用 mock。
+    # 显式写 mock / deepseek / siliconflow 则只认那一个（没 key 时同样降级 mock）。
+    llm_provider: Literal["auto", "mock", "deepseek", "siliconflow"] = "auto"
+    deepseek_api_key: str = Field(
+        default="",
+        validation_alias=AliasChoices("DEEPSEEK_API_KEY", "LLM_API_KEY"),
+    )
+    deepseek_base_url: str = Field(
+        default="https://api.deepseek.com",
+        validation_alias=AliasChoices("DEEPSEEK_BASE_URL", "LLM_BASE_URL"),
+    )
     # DeepSeek 官方当前对话模型名：deepseek-flash（已升级为 V4.1-Flash）
-    deepseek_model: str = "deepseek-flash"
+    deepseek_model: str = Field(
+        default="deepseek-flash",
+        validation_alias=AliasChoices("DEEPSEEK_MODEL", "LLM_MODEL"),
+    )
+    # 备用 OpenAI 兼容端点（默认 SiliconFlow；同一把 key 也能跑 ASR/TTS/embedding）
+    siliconflow_api_key: str = ""
+    siliconflow_base_url: str = "https://api.siliconflow.cn/v1"
+    siliconflow_model: str = "deepseek-ai/DeepSeek-V3"
     llm_temperature: float = 0.5
     llm_timeout_seconds: float = 60.0
     llm_max_tokens: int = 900
@@ -84,10 +100,9 @@ class Settings(BaseSettings):
     llm_trust_env: bool = False
 
     # ---------- 向量化 ----------
-    embedding_provider: Literal["hash", "bge-m3", "http"] = "hash"
+    # hash = 零依赖离线特征哈希；http = 云端 OpenAI 兼容嵌入接口（唯一的生产路径）
+    embedding_provider: Literal["hash", "http"] = "hash"
     embedding_dim: int = 512
-    embedding_model_path: str = "BAAI/bge-m3"
-    embedding_batch_size: int = 8
     embedding_http_url: str = ""
     embedding_http_api_key: str = ""
     embedding_http_model: str = "bge-m3"
@@ -116,17 +131,12 @@ class Settings(BaseSettings):
     history_window: int = 10
     followup_window_days: int = 7
     training_max_hint_level: int = 2
-    safety_llm_check: bool = False
-    # 2D 游戏里的儿童回答是否允许 DeepSeek 做语义复判（仅 llm_provider=deepseek 时生效）
+    # 2D 游戏里的儿童回答是否允许真实模型做语义复判（mock 模式无效）
     game_llm_judge: bool = True
 
     # ---------- 语音识别（ASR） ----------
-    # disabled = 不启用（接口返回明确错误）；funasr = 本地 FunASR；http = 云端兼容接口
-    asr_provider: Literal["disabled", "funasr", "http"] = "disabled"
-    asr_model: str = "paraformer-zh"
-    asr_vad_model: str = ""
-    asr_punc_model: str = ""
-    asr_device: str = "cpu"
+    # disabled = 不启用（接口返回明确错误）；http = 云端 OpenAI 兼容接口
+    asr_provider: Literal["disabled", "http"] = "disabled"
     asr_language: str = "zh"
     asr_timeout_seconds: float = 120.0
     asr_max_upload_mb: float = 20.0
@@ -192,7 +202,51 @@ class Settings(BaseSettings):
     @property
     def llm_configured(self) -> bool:
         """是否具备调用真实模型的最小条件（property 不进 model_fields，也不进 repr）。"""
-        return self.llm_provider == "deepseek" and bool(self.deepseek_api_key.strip())
+        return self.llm_active_provider != "mock"
+
+    @property
+    def llm_active_provider(self) -> str:
+        """按优先级选 provider：deepseek → siliconflow → mock。"""
+        choice = self.llm_provider
+        if choice == "mock":
+            return "mock"
+        if choice == "deepseek":
+            return "deepseek" if self.deepseek_api_key.strip() else "mock"
+        if choice == "siliconflow":
+            return "siliconflow" if self.siliconflow_api_key.strip() else "mock"
+        # auto
+        if self.deepseek_api_key.strip():
+            return "deepseek"
+        if self.siliconflow_api_key.strip():
+            return "siliconflow"
+        return "mock"
+
+    @property
+    def llm_active_model(self) -> str:
+        provider = self.llm_active_provider
+        if provider == "deepseek":
+            return self.deepseek_model
+        if provider == "siliconflow":
+            return self.siliconflow_model
+        return "mock-template-v1"
+
+    @property
+    def llm_active_base_url(self) -> str:
+        provider = self.llm_active_provider
+        if provider == "deepseek":
+            return self.deepseek_base_url
+        if provider == "siliconflow":
+            return self.siliconflow_base_url
+        return ""
+
+    @property
+    def llm_active_api_key(self) -> str:
+        provider = self.llm_active_provider
+        if provider == "deepseek":
+            return self.deepseek_api_key
+        if provider == "siliconflow":
+            return self.siliconflow_api_key
+        return ""
 
 
 @lru_cache(maxsize=1)

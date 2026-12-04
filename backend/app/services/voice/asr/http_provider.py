@@ -7,7 +7,12 @@ from pathlib import Path
 import httpx
 
 from backend.app.core.settings import Settings
-from backend.app.services.asr.base import ASRError, ASRProvider, ASRUnavailableError, TranscriptionResult
+from backend.app.services.voice.asr.base import (
+    ASRError,
+    ASRProvider,
+    ASRUnavailableError,
+    TranscriptionResult,
+)
 
 
 class HttpASRProvider(ASRProvider):

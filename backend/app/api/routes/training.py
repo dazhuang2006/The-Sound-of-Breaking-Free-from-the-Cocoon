@@ -12,7 +12,7 @@ from backend.app.schemas.training import (
     TrainingSessionOut,
     TrainingTurn,
 )
-from backend.app.services.training import TrainingView
+from backend.app.services.training.engine import TrainingView
 
 router = APIRouter(prefix="/training", tags=["情景训练"])
 

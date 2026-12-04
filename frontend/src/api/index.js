@@ -55,8 +55,8 @@ export const audioApi = {
   ttsHealth: () => http.get('/audio/tts/health')
 }
 
-export const knowledgeApi = {
-  search: (payload) => http.post('/knowledge/search', payload),
-  docs: () => http.get('/knowledge/docs'),
-  ingest: () => http.post('/knowledge/ingest')
+export const memoryApi = {
+  list: () => http.get('/memories'),
+  create: (payload) => http.post('/memories', payload),
+  remove: (id) => http.delete(`/memories/${id}`)
 }

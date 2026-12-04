@@ -47,11 +47,13 @@ class ChatService:
 
         # 跨会话长期记忆：按用户查，和会话/孩子都无关
         memory_block = ""
+        memory_hits = 0
         if getattr(services.settings, "memory_enabled", False):
             try:
                 memory_block = await services.memory.prompt_block(
                     db, user, query=message, limit=services.settings.memory_inject_limit
                 )
+                memory_hits = memory_block.count("- [")
             except Exception:  # 记忆读取失败不能影响主流程
                 logger.warning("长期记忆读取失败", exc_info=True)
 
@@ -118,6 +120,7 @@ class ChatService:
                 "mocked": False,
                 "latency_ms": 0,
                 "retrieved": len(citations),
+                "memory_hits": memory_hits,
                 **(result.get("meta") or {}),
             }
         )

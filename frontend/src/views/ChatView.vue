@@ -43,7 +43,11 @@ const TRACE_LABEL = {
   draft_answer: '生成草稿',
   self_critique: '自我审查',
   revise_answer: '修订答案（回环）',
-  finalize_answer: '定稿'
+  finalize_answer: '定稿',
+  // 工具 Agent 支路
+  agent_tool: '调用工具',
+  agent_answer: '生成回答',
+  agent_unavailable: '模型不可用'
 }
 
 function traceDetail(step) {
@@ -59,6 +63,8 @@ function traceDetail(step) {
   if (step.issues !== undefined) parts.push(`${step.issues} 个待改问题`)
   if (step.strategy) parts.push(step.strategy === 'llm' ? '模型修订' : '规则修订')
   if (step.citations !== undefined) parts.push(`${step.citations} 条引用`)
+  if (step.tool) parts.push(step.tool)
+  if (step.model_calls) parts.push(`${step.model_calls} 次模型调用`)
   return parts.join(' · ')
 }
 
@@ -476,6 +482,9 @@ function timeLabel(value) {
               <span v-if="item.meta?.mocked" class="badge">Mock 模式</span>
               <span v-if="item.intent === 'qa' && item.citations?.length">
                 {{ item.citations.length }} 条知识来源
+              </span>
+              <span v-if="item.meta?.memory_hits" class="badge secondary">
+                参考 {{ item.meta.memory_hits }} 条长期记忆
               </span>
               <button
                 v-if="speechSupported"

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from langchain_core.tools import tool
 
-from backend.app.services.training_scripts import SCENARIOS
+from backend.app.services.training.scripts import SCENARIOS
 
 
 @tool(parse_docstring=True)

@@ -1,16 +1,14 @@
 """文本向量化。
 
-三种实现，按环境切换：
-- `hash`  ：字符 n-gram 特征哈希 + 符号哈希，零依赖、确定性，用于本地开发与 CI；
-- `bge-m3`：本地加载 BAAI/bge-m3（稠密向量），生产推荐；
-- `http`  ：调用 OpenAI 兼容的 /embeddings 接口（TEI、vLLM、DashScope 等均可）。
+两种实现，按环境切换：
+- `hash`：字符 n-gram 特征哈希 + 符号哈希，零依赖、确定性，用于本地开发与 CI；
+- `http`：调用 OpenAI 兼容的 /embeddings 接口（SiliconFlow / TEI / vLLM 等）。
 
 统一接口保证 RAG 层与具体模型解耦，切换模型只需改一个环境变量。
 """
 
 from __future__ import annotations
 
-import asyncio
 import hashlib
 import math
 import re
@@ -91,31 +89,6 @@ class HashEmbedder(Embedder):
         return self._normalize(matrix)
 
 
-class BgeM3Embedder(Embedder):
-    """本地 BGE-M3（需要 `pip install -r requirements/rag.txt` 并下载模型）。"""
-
-    name = "bge-m3"
-
-    def __init__(self, model_path: str, batch_size: int = 8) -> None:
-        self.dim = 1024
-        self.batch_size = batch_size
-        from FlagEmbedding import BGEM3FlagModel  # 延迟导入，避免无 GPU 环境启动失败
-
-        logger.info("正在加载 BGE-M3: %s", model_path)
-        self._model = BGEM3FlagModel(model_path, use_fp16=True)
-
-    def _encode(self, texts: list[str]) -> np.ndarray:
-        output = self._model.encode(
-            texts, batch_size=self.batch_size, max_length=512, return_dense=True
-        )
-        return self._normalize(np.asarray(output["dense_vecs"], dtype=np.float32))
-
-    async def embed_documents(self, texts: list[str]) -> np.ndarray:
-        if not texts:
-            return np.zeros((0, self.dim), dtype=np.float32)
-        return await asyncio.to_thread(self._encode, texts)
-
-
 class HttpEmbedder(Embedder):
     """OpenAI 兼容嵌入接口。"""
 
@@ -165,14 +138,7 @@ class HttpEmbedder(Embedder):
 
 def build_embedder(settings: Settings | None = None) -> Embedder:
     settings = settings or get_settings()
-    provider = settings.embedding_provider
-    if provider == "bge-m3":
-        try:
-            return BgeM3Embedder(settings.embedding_model_path, settings.embedding_batch_size)
-        except Exception as exc:  # 模型缺失时降级，保证服务可启动
-            logger.warning("BGE-M3 加载失败，降级为 hash 向量: %s", exc)
-            return HashEmbedder(settings.embedding_dim)
-    if provider == "http":
+    if settings.embedding_provider == "http":
         try:
             return HttpEmbedder(
                 settings.embedding_http_url,
@@ -183,5 +149,4 @@ def build_embedder(settings: Settings | None = None) -> Embedder:
             )
         except Exception as exc:
             logger.warning("远程嵌入不可用，降级为 hash 向量: %s", exc)
-            return HashEmbedder(settings.embedding_dim)
     return HashEmbedder(settings.embedding_dim)

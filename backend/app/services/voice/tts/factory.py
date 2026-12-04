@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from backend.app.core.settings import Settings
-from backend.app.services.tts.base import TTSProvider
-from backend.app.services.tts.disabled import DisabledTTSProvider
-from backend.app.services.tts.siliconflow_provider import SiliconFlowTTSProvider
+from backend.app.services.voice.tts.base import TTSProvider
+from backend.app.services.voice.tts.disabled import DisabledTTSProvider
+from backend.app.services.voice.tts.siliconflow_provider import SiliconFlowTTSProvider
 
 
 def build_tts(settings: Settings) -> TTSProvider:

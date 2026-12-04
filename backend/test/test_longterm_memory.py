@@ -6,7 +6,6 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from backend.app.agent import build
 from backend.app.agent.context import AgentContext, use_agent_context
 from backend.app.db.base import get_session_factory
 from backend.app.db.models import User
@@ -101,11 +100,71 @@ async def test_prompt_block_formats_memories(client: TestClient, account: dict):
     assert "[偏好]" in block
 
 
-def test_system_prompt_injects_memory_block():
-    with use_agent_context(AgentContext(memory_block="- [偏好] 回答简短")):
-        prompt = build.system_prompt_with_memory()
-    assert "回答简短" in prompt
-    assert "破茧之声" in prompt
+@pytest.mark.asyncio
+async def test_prompt_block_always_includes_preferences(client: TestClient, account: dict):
+    """偏好是长期约束：问题完全不相关也要带上。"""
+    async with get_session_factory()() as db:
+        user = await db.scalar(select(User).where(User.username == account["user"]["username"]))
+        service = MemoryService()
+        await service.remember(db, user, "回答一律先给结论", kind="preference")
+        await service.remember(db, user, "孩子喜欢蓝色拼图", kind="fact")
+        await db.flush()
 
-    # 没有上下文时退回基础人设，不报错
-    assert build.system_prompt_with_memory() == build.CHAT_SYSTEM_PROMPT
+        block = await service.prompt_block(db, user, query="今天天气怎么样", limit=5)
+
+    assert "回答一律先给结论" in block
+
+
+@pytest.mark.asyncio
+async def test_runner_injects_memory_as_system_message(monkeypatch):
+    """长期记忆以固定 id 的 SystemMessage 注入，同 id 会被替换而不是累积。"""
+    from types import SimpleNamespace
+
+    from langchain_core.messages import AIMessage, SystemMessage
+
+    from backend.app.agent import runner
+    from backend.app.core.settings import Settings
+
+    captured: dict = {}
+
+    class _Agent:
+        async def aget_state(self, config):
+            return SimpleNamespace(values={"messages": []})
+
+        async def ainvoke(self, payload, config=None):
+            captured["messages"] = payload["messages"]
+            captured["config"] = config
+            return {"messages": [AIMessage(content="好的")]}
+
+    async def _get_agent():
+        return _Agent()
+
+    monkeypatch.setattr(runner, "aget_agent", _get_agent)
+    monkeypatch.setattr(runner, "get_settings", lambda: Settings(checkpoint_enabled=False))
+
+    result = await runner.async_run_agent("孩子不肯睡", memory_block="- [偏好] 回答尽量简短")
+
+    first = captured["messages"][0]
+    assert isinstance(first, SystemMessage)
+    assert first.id == runner.MEMORY_MESSAGE_ID
+    assert "回答尽量简短" in first.content
+    assert result.answer == "好的"
+
+
+@pytest.mark.asyncio
+async def test_mock_qa_mentions_memory():
+    """离线 Mock 也要把长期记忆说出来，否则「记住了」在演示里完全不可见。"""
+    from backend.app.services.llm import MockLLM
+
+    response = await MockLLM().chat(
+        [],
+        task="qa",
+        context={
+            "question": "孩子睡前很兴奋怎么办",
+            "snippets": [],
+            "memory_block": "- [偏好] 回答尽量简短\n- [事实] 孩子怕吹风机声音",
+        },
+    )
+    assert "我记得你之前提到过" in response.text
+    assert "回答尽量简短" in response.text
+    assert "怕吹风机" in response.text

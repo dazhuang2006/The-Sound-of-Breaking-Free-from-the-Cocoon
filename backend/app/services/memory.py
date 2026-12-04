@@ -114,7 +114,7 @@ class MemoryService:
         query: str | None,
         limit: int = 5,
     ) -> list[UserMemory]:
-        """关键词优先；查不到就退回最近的记忆，保证注入的内容总有意义。"""
+        """关键词命中数优先，其次重要度，再其次更新时间；查不到才退回最近记忆。"""
         tokens = _tokens(query or "")
         if tokens:
             from sqlalchemy import or_
@@ -125,16 +125,21 @@ class MemoryService:
                     UserMemory.user_id == user.id,
                     or_(*[UserMemory.content.like(f"%{token}%") for token in tokens]),
                 )
-                .order_by(UserMemory.importance.desc(), UserMemory.updated_at.desc())
-                .limit(limit)
+                .limit(30)
             )
             rows = list((await db.scalars(stmt)).all())
             if rows:
-                return rows
+                def rank(row: UserMemory) -> tuple[int, int, float]:
+                    matched = sum(1 for token in tokens if token in row.content)
+                    stamp = row.updated_at.timestamp() if row.updated_at else 0.0
+                    return (matched, row.importance, stamp)
+
+                rows.sort(key=rank, reverse=True)
+                return rows[:limit]
         stmt = (
             select(UserMemory)
             .where(UserMemory.user_id == user.id)
-            .order_by(UserMemory.updated_at.desc())
+            .order_by(UserMemory.importance.desc(), UserMemory.updated_at.desc())
             .limit(limit)
         )
         return list((await db.scalars(stmt)).all())
@@ -166,11 +171,37 @@ class MemoryService:
         limit: int = 5,
     ) -> str:
         rows = await self.search(db, user, query, limit=limit)
+        # 偏好 / 关注点是长期约束，不依赖关键词命中，始终带上（最多 2 条）
+        prefs = list(
+            (
+                await db.scalars(
+                    select(UserMemory)
+                    .where(
+                        UserMemory.user_id == user.id,
+                        UserMemory.kind.in_(("preference", "concern")),
+                    )
+                    .order_by(UserMemory.importance.desc(), UserMemory.updated_at.desc())
+                    .limit(2)
+                )
+            ).all()
+        )
+        merged: list[UserMemory] = []
+        seen: set[int] = set()
+        for row in [*prefs, *rows]:
+            if row.id in seen:
+                continue
+            seen.add(row.id)
+            merged.append(row)
+        rows = merged[:limit]
+
         if not rows:
             return ""
         await self.touch(db, rows)
         lines = [f"- [{KIND_LABELS.get(row.kind, row.kind)}] {row.content}" for row in rows]
-        return "## 关于这位家长的长期记忆（之前对话里记下的，仅供参考）\n" + "\n".join(lines)
+        return (
+            "## 关于这位家长的长期记忆（之前对话里记下的，回答时请优先结合）\n"
+            + "\n".join(lines)
+        )
 
 
 memory_service = MemoryService()

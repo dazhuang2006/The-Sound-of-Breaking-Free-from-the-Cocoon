@@ -20,8 +20,8 @@ from typing import Any
 
 from backend.app.core.logging import get_logger
 from backend.app.core.settings import BASE_DIR, Settings, get_settings
-from backend.app.services.embeddings import Embedder
-from backend.app.services.vectorstore import KnowledgeChunk, SearchHit, VectorStore
+from backend.app.services.rag.embeddings import Embedder
+from backend.app.services.rag.vectorstore import KnowledgeChunk, SearchHit, VectorStore
 
 logger = get_logger(__name__)
 
@@ -354,20 +354,6 @@ class KnowledgeBase:
 
     async def count(self) -> int:
         return await self.store.count()
-
-
-def format_context(hits: list[SearchHit]) -> str:
-    if not hits:
-        return "（本次未检索到相关知识库内容）"
-    blocks = []
-    for index, hit in enumerate(hits, start=1):
-        label = f"[{index}] 《{hit.chunk.title}》"
-        if hit.chunk.section:
-            label += f" · {hit.chunk.section}"
-        if hit.chunk.source:
-            label += f"（来源：{hit.chunk.source}）"
-        blocks.append(f"{label}\n{hit.chunk.content}")
-    return "\n\n".join(blocks)
 
 
 def build_citations(hits: list[SearchHit]) -> list[dict[str, Any]]:

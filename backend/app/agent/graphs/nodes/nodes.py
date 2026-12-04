@@ -7,7 +7,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import re
 import time
 from typing import Any
@@ -15,27 +14,17 @@ from typing import Any
 from langchain_core.runnables import RunnableConfig
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.app.agent.prompts import (
-    CAUTION_INSTRUCTION,
-    PLAN_SYSTEM,
-    PLAN_USER_TEMPLATE,
-    QA_USER_TEMPLATE,
-    REVISE_SYSTEM,
-    REVISE_USER_TEMPLATE,
-    ROLE_SYSTEM,
-)
 from backend.app.agent.state import AgentState
 from backend.app.core.logging import get_logger
 from backend.app.db.models import User
 from backend.app.schemas.followup import FollowupRecordCreate
 from backend.app.services.followup import parse_record_message
-from backend.app.services.knowledge import (
+from backend.app.services.llm import LLMError
+from backend.app.services.rag.knowledge import (
     build_citations,
     expand_query,
-    format_context,
     lexical_score,
 )
-from backend.app.services.llm import LLMError
 from backend.app.services.safety import (
     CAUTION_BANNER,
     append_banner,
@@ -43,7 +32,7 @@ from backend.app.services.safety import (
     ensure_disclaimer,
     review_output,
 )
-from backend.app.services.training import extract_scenario
+from backend.app.services.training.engine import extract_scenario
 
 logger = get_logger(__name__)
 
@@ -385,56 +374,19 @@ def _serialize_hits(hits: list[Any]) -> list[dict[str, Any]]:
 
 
 async def plan_queries(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
-    """把家长问题拆成 2-3 条检索式；有真实模型时用模型规划，否则用规则拆句。"""
-    services, _db, _user = _deps(config)
+    """把家长问题拆成 2-3 条检索式。
+
+    离线子图只用规则拆句：确定性、可复现；真实模型走 Agent 的工具调用，不经过这里。
+    """
     started = state.get("started_at") or time.monotonic()
     question = state.get("user_message") or ""
     queries = _rule_queries(question)
-    planner = "rule"
-
-    if services.llm.provider != "mock":
-        try:
-            profile = state.get("child_profile") or {}
-            profile_desc = (
-                f"{profile.get('nickname') or '孩子'}，"
-                f"{profile.get('age_desc') or '年龄未填写'}；"
-                f"{profile.get('profile_note') or '（无）'}"
-            )
-            response = await services.llm.chat(
-                [
-                    {"role": "system", "content": PLAN_SYSTEM},
-                    {
-                        "role": "user",
-                        "content": PLAN_USER_TEMPLATE.format(
-                            question=question,
-                            profile=profile_desc,
-                            context=state.get("followup_context") or "（暂无记录）",
-                        ),
-                    },
-                ],
-                task="intent",
-                json_mode=True,
-                temperature=0.1,
-                max_tokens=200,
-            )
-            payload = json.loads(response.text)
-            planned = [str(item).strip() for item in (payload.get("queries") or []) if str(item).strip()]
-            if planned:
-                merged: list[str] = []
-                for item in planned + queries:
-                    if item not in merged:
-                        merged.append(item)
-                queries = merged[:3]
-                planner = "llm"
-        except (LLMError, ValueError, AttributeError, TypeError) as exc:
-            logger.debug("查询规划降级为规则: %s", exc)
-
     return {
         "sub_queries": queries or [question],
         "attempts": 0,
         "revisions": 0,
         "started_at": started,
-        "trace": _trace_step(state, "plan_queries", planner=planner, queries=queries),
+        "trace": _trace_step(state, "plan_queries", planner="rule", queries=queries),
     }
 
 
@@ -541,30 +493,20 @@ async def rewrite_query(state: AgentState, config: RunnableConfig) -> dict[str, 
 
 
 async def draft_answer(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
-    """基于合并后的证据生成草稿（这一步也可能来自检索兜底）。"""
+    """基于合并后的证据生成草稿（离线子图用 Mock；真实模型走 Agent）。"""
     services, _db, _user = _deps(config)
     hits = state.get("evidence_hits") or []
     message = state.get("user_message") or ""
-    profile = state.get("child_profile") or {}
     verdict = state.get("safety") or {}
     caution = verdict.get("level") == "caution"
 
-    prompt = QA_USER_TEMPLATE.format(
-        nickname=profile.get("nickname") or "孩子",
-        age_desc=profile.get("age_desc") or "年龄未填写",
-        profile_note=profile.get("profile_note") or "（无）",
-        followup_context=state.get("followup_context") or "（暂无记录）",
-        knowledge=format_context(hits),
-        question=message,
-    )
-    system_prompt = ROLE_SYSTEM + (f"\n\n{CAUTION_INSTRUCTION}" if caution else "")
-    memory_block = (state.get("memory_block") or "").strip()
-    if memory_block:
-        system_prompt += f"\n\n{memory_block}"
+    # 全项目只有 Agent 那一条 system prompt；离线子图不维护额外人设，
+    # Mock 只读 context（问题 / 证据 / 警示 / 记忆），这里只保留消息骨架。
     history = (state.get("history") or [])[-6:]
-    messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt}]
-    messages.extend({"role": item["role"], "content": item["content"]} for item in history)
-    messages.append({"role": "user", "content": prompt})
+    messages: list[dict[str, str]] = [
+        *(item for item in history if item.get("content")),
+        {"role": "user", "content": message},
+    ]
 
     meta = _empty_meta()
     meta["retrieved"] = len(hits)
@@ -583,6 +525,7 @@ async def draft_answer(state: AgentState, config: RunnableConfig) -> dict[str, A
                     for hit in hits
                 ],
                 "caution": CAUTION_BANNER if caution else "",
+                "memory_block": state.get("memory_block") or "",
             },
         )
         draft = review_output(response.text).text
@@ -649,55 +592,28 @@ def route_after_critique(state: AgentState) -> str:
 
 
 async def revise_answer(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
-    """按自审意见改一版：有真实模型让模型改，否则用确定性补丁。"""
-    services, _db, _user = _deps(config)
+    """按自审意见打确定性补丁（离线子图不调模型）。"""
     draft = state.get("draft") or ""
     issues = (state.get("critique") or {}).get("issues") or []
     revised = draft
-    strategy = "rule"
 
-    if services.llm.provider != "mock":
-        try:
-            response = await services.llm.chat(
-                [
-                    {"role": "system", "content": REVISE_SYSTEM},
-                    {
-                        "role": "user",
-                        "content": REVISE_USER_TEMPLATE.format(
-                            draft=draft,
-                            issues="；".join(issues) or "（无）",
-                        ),
-                    },
-                ],
-                task="qa",
-                temperature=0.3,
-                max_tokens=900,
-            )
-            candidate = review_output(response.text).text.strip()
-            if len(candidate) >= 40:
-                revised = candidate
-                strategy = "llm"
-        except LLMError as exc:
-            logger.debug("自我修订降级为规则: %s", exc)
-
-    if strategy == "rule":
-        if "未标注知识库引用编号" in issues and state.get("evidence"):
-            revised = f"{revised}\n\n依据：见下方引用来源第 [1] 条起。"
-        if "回答过短" in issues:
-            revised = (
-                f"{revised}\n\n可以先把目标拆成三步：① 记录行为发生的具体情境；"
-                "② 每次只练一个小步骤；③ 做到后立刻给出具体反馈。"
-            )
-        if "没有检索到知识库依据" in issues:
-            revised = (
-                f"{revised}\n\n（本次知识库没有检索到直接依据，以上为通用居家建议，"
-                "具体情况请咨询专业人员。）"
-            )
+    if "未标注知识库引用编号" in issues and state.get("evidence"):
+        revised = f"{revised}\n\n依据：见下方引用来源第 [1] 条起。"
+    if "回答过短" in issues:
+        revised = (
+            f"{revised}\n\n可以先把目标拆成三步：① 记录行为发生的具体情境；"
+            "② 每次只练一个小步骤；③ 做到后立刻给出具体反馈。"
+        )
+    if "没有检索到知识库依据" in issues:
+        revised = (
+            f"{revised}\n\n（本次知识库没有检索到直接依据，以上为通用居家建议，"
+            "具体情况请咨询专业人员。）"
+        )
 
     return {
         "draft": revised,
         "revisions": int(state.get("revisions") or 0) + 1,
-        "trace": _trace_step(state, "revise_answer", strategy=strategy, chars=len(revised)),
+        "trace": _trace_step(state, "revise_answer", strategy="rule", chars=len(revised)),
     }
 
 

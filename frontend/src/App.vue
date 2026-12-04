@@ -14,6 +14,7 @@ const navs = [
   { name: 'chat', label: 'AI 康复答疑', path: '/chat', icon: 'chat' },
   { name: 'game', label: '儿童情景模拟', path: '/game', icon: 'game' },
   { name: 'followup', label: '康复随访', path: '/followup', icon: 'chart' },
+  { name: 'memories', label: '长期记忆', path: '/memories', icon: 'memory' },
   { name: 'settings', label: '系统设置', path: '/settings', icon: 'settings' }
 ]
 

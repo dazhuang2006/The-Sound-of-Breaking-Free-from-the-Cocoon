@@ -12,18 +12,18 @@ from backend.app.core.logging import get_logger
 from backend.app.core.settings import Settings, get_settings
 from backend.app.db.base import get_session_factory
 from backend.app.db.models import KnowledgeDoc
-from backend.app.services.asr import ASRProvider, build_asr
 from backend.app.services.cache import CacheBackend, build_cache
-from backend.app.services.embeddings import Embedder, build_embedder
 from backend.app.services.followup import FollowupService
-from backend.app.services.knowledge import KnowledgeBase, load_markdown_documents, split_document
 from backend.app.services.llm import LLMClient, build_llm
 from backend.app.services.memory import MemoryService
-from backend.app.services.training import TrainingService
-from backend.app.services.training_judge import TrainingJudge
-from backend.app.services.training_world import TrainingWorldService
-from backend.app.services.tts import TTSProvider, build_tts
-from backend.app.services.vectorstore import VectorStore, build_vector_store
+from backend.app.services.rag.embeddings import Embedder, build_embedder
+from backend.app.services.rag.knowledge import KnowledgeBase, load_markdown_documents, split_document
+from backend.app.services.rag.vectorstore import VectorStore, build_vector_store
+from backend.app.services.training.engine import TrainingService
+from backend.app.services.training.judge import TrainingJudge
+from backend.app.services.training.world import TrainingWorldService
+from backend.app.services.voice.asr import ASRProvider, build_asr
+from backend.app.services.voice.tts import TTSProvider, build_tts
 
 logger = get_logger(__name__)
 

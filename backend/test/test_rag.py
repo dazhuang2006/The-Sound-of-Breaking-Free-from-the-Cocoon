@@ -5,14 +5,14 @@ from __future__ import annotations
 import pytest
 
 from backend.app.core.settings import get_settings
-from backend.app.services.embeddings import HashEmbedder
-from backend.app.services.knowledge import (
+from backend.app.services.rag.embeddings import HashEmbedder
+from backend.app.services.rag.knowledge import (
     KnowledgeBase,
     build_citations,
     load_markdown_documents,
     split_document,
 )
-from backend.app.services.vectorstore import MemoryVectorStore
+from backend.app.services.rag.vectorstore import MemoryVectorStore
 
 
 @pytest.mark.asyncio

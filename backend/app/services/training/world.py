@@ -12,7 +12,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.db.models import TrainingSession, TrainingWorldState
-from backend.app.services.game_worlds import GRID_H, GRID_W, get_world
+from backend.app.services.training.game_worlds import GRID_H, GRID_W, get_world
 
 _MAX_VISITED = 64
 _MAX_ACTIONS = 120

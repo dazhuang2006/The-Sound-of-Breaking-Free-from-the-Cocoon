@@ -19,18 +19,10 @@ from backend.app.core.logging import get_logger
 from backend.app.core.settings import Settings
 from backend.app.db.models import TrainingSession
 from backend.app.services.llm import LLMClient, LLMError
-from backend.app.services.training import Evaluation, TrainingService, normalize
-from backend.app.services.training_scripts import get_scenario
+from backend.app.services.training.engine import Evaluation, TrainingService, normalize
+from backend.app.services.training.scripts import get_scenario
 
 logger = get_logger(__name__)
-
-_SYSTEM = (
-    "你是儿童社交沟通训练的评价助手。"
-    "你会看到一次角色扮演的情境、孩子实际说出的话，以及这个情境希望孩子表达的沟通功能。"
-    "请判断：孩子这句话是否在语义上完成了该沟通功能（可以换说法、可以很短、可以口语化）。"
-    "只根据孩子的原话判断，不脑补孩子没说出口的意思；如果孩子只是说「不知道」「不会」或答非所问，判为不通过。"
-    '只输出 JSON：{"accept": true 或 false, "reason": "不超过 20 字的理由"}'
-)
 
 _MAX_ANSWER = 200
 
@@ -42,7 +34,7 @@ class TrainingJudge:
 
     @property
     def enabled(self) -> bool:
-        return bool(self.settings.game_llm_judge) and self.llm.provider == "deepseek"
+        return bool(self.settings.game_llm_judge) and self.llm.provider != "mock"
 
     async def evaluate(self, session: TrainingSession, answer: str) -> Evaluation | None:
         """返回 Evaluation 表示「已给出结论」；None 表示交回确定性规则。"""
@@ -64,10 +56,13 @@ class TrainingJudge:
             return deterministic
 
         messages = [
-            {"role": "system", "content": _SYSTEM},
             {
                 "role": "user",
                 "content": (
+                    "任务：判断孩子这句话是否在语义上完成了当前情境要求的沟通功能。\n"
+                    "规则：可以换说法、可以很短、可以口语化；只根据孩子原话判断，不脑补孩子没说出口的意思；"
+                    "如果孩子只是说「不知道」「不会」或答非所问，判为不通过。\n"
+                    '只输出 JSON：{"accept": true 或 false, "reason": "不超过 20 字的理由"}\n\n'
                     f"训练主题：{scenario.name}（总目标：{scenario.goal}）\n"
                     f"当前情境：{step.prompt}\n"
                     f"本步训练目标：{step.goal}\n"

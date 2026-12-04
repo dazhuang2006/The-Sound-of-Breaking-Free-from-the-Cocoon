@@ -6,7 +6,7 @@ import pytest
 
 from backend.app.agent.context import AgentContext, use_agent_context
 from backend.app.core.settings import Settings
-from backend.app.services.vectorstore import KnowledgeChunk, SearchHit
+from backend.app.services.rag.vectorstore import KnowledgeChunk, SearchHit
 from backend.tools import TOOLS_CHAT, check_safety, list_training_scenarios, search_knowledge
 from backend.tools.child import get_child_profile, get_followup_context
 
@@ -90,6 +90,25 @@ def test_llm_configured_property():
     assert Settings(llm_provider="deepseek", deepseek_api_key="sk-test").llm_configured is True
     assert Settings(llm_provider="mock", deepseek_api_key="sk-test").llm_configured is False
     assert Settings(llm_provider="deepseek", deepseek_api_key="").llm_configured is False
+
+
+def test_llm_provider_priority_deepseek_first():
+    both = Settings(
+        llm_provider="auto", deepseek_api_key="sk-deep", siliconflow_api_key="sk-flows"
+    )
+    assert both.llm_active_provider == "deepseek"
+    assert both.llm_active_model == both.deepseek_model
+
+    fallback = Settings(
+        llm_provider="auto", deepseek_api_key="", siliconflow_api_key="sk-flows"
+    )
+    assert fallback.llm_active_provider == "siliconflow"
+    assert fallback.llm_active_base_url == fallback.siliconflow_base_url
+
+    offline = Settings(llm_provider="auto", deepseek_api_key="", siliconflow_api_key="")
+    assert offline.llm_active_provider == "mock"
+    assert offline.llm_configured is False
+    assert offline.llm_active_model == "mock-template-v1"
 
 
 def test_get_chat_model_raises_when_not_configured(monkeypatch):

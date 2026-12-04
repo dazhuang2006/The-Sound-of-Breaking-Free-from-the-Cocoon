@@ -17,7 +17,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from backend.app.services.training_scripts import SCENARIOS
+from backend.app.services.training.scripts import SCENARIOS
 
 GRID_W = 16.0
 GRID_H = 11.0

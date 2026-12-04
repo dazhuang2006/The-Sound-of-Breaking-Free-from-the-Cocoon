@@ -1,7 +1,6 @@
 """语音识别（ASR）能力抽象。
 
-业务接口只依赖 `ASRProvider`，不直接绑定 FunASR / 云端 SDK：
-- FunASRProvider：本地中文识别（按需安装）
+业务接口只依赖 `ASRProvider`，不直接绑定具体云端 SDK：
 - HttpASRProvider：OpenAI Whisper 兼容的 /audio/transcriptions
 - DisabledASRProvider：未配置时明确报错，绝不返回伪造文本
 """

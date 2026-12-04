@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from backend.app.services.asr.base import ASRProvider, ASRUnavailableError, TranscriptionResult
+from backend.app.services.voice.asr.base import ASRProvider, ASRUnavailableError, TranscriptionResult
 
 
 class DisabledASRProvider(ASRProvider):

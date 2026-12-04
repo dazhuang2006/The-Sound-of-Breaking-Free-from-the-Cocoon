@@ -58,7 +58,7 @@ async def ingest(
 ) -> IngestReportOut:
     """重新入库 knowledge/ 目录下的全部文档（专业角色可用）。"""
     from backend.app.services.container import sync_knowledge_docs
-    from backend.app.services.knowledge import load_markdown_documents
+    from backend.app.services.rag.knowledge import load_markdown_documents
 
     report = await services.kb.ingest_directory(services.settings.kb_dir, replace=True)
     documents = load_markdown_documents(services.settings.kb_dir)

@@ -23,7 +23,7 @@ from backend.app.core.logging import get_logger
 from backend.app.core.settings import Settings, get_settings
 from backend.app.db.models import TrainingSession
 from backend.app.services.safety import DISCLAIMER
-from backend.app.services.training_scripts import (
+from backend.app.services.training.scripts import (
     AAC_CUES,
     SCENARIOS,
     Scenario,

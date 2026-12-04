@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
-from backend.app.services.game_worlds import validate_worlds, world_catalog, world_payload
-from backend.app.services.training_scripts import SCENARIOS
+from backend.app.services.training.game_worlds import validate_worlds, world_catalog, world_payload
+from backend.app.services.training.scripts import SCENARIOS
 
 
 def test_world_config_matches_training_scripts():

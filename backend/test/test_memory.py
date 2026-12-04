@@ -1,4 +1,4 @@
-"""会话记忆（checkpointer）与上下文管理测试。"""
+"""会话记忆（checkpointer）、上下文中间件与 Agent 装配测试。"""
 
 from __future__ import annotations
 
@@ -38,9 +38,6 @@ async def test_checkpointer_keeps_thread_state(tmp_path, monkeypatch):
     saver = await persistence.get_async_checkpointer()
     assert settings.checkpoint_db_path.exists()
 
-    class State(dict):
-        pass
-
     def inc(state: dict) -> dict:
         return {"n": state.get("n", 0) + 1}
 
@@ -63,7 +60,7 @@ async def test_checkpointer_keeps_thread_state(tmp_path, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_agent_remembers_within_thread(tmp_path, monkeypatch):
-    """用假模型验证 create_agent + checkpointer：两轮之间消息会累积。"""
+    """create_agent + checkpointer：两轮之间消息会累积。"""
     settings = _settings(tmp_path, checkpoint_enabled=True)
     monkeypatch.setattr(persistence, "get_settings", lambda: settings)
     await persistence.close_async_checkpointer()
@@ -71,7 +68,9 @@ async def test_agent_remembers_within_thread(tmp_path, monkeypatch):
 
     from langchain.agents import create_agent
 
-    model = FakeMessagesListChatModel(responses=[AIMessage(content="第一轮"), AIMessage(content="第二轮")])
+    model = FakeMessagesListChatModel(
+        responses=[AIMessage(content="第一轮"), AIMessage(content="第二轮")]
+    )
     agent = create_agent(model=model, tools=[], checkpointer=saver)
     config = {"configurable": {"thread_id": "s-42"}}
 
@@ -102,17 +101,17 @@ async def test_runner_passes_thread_id_and_skips_history(monkeypatch):
     async def _get_agent():
         return agent
 
-    monkeypatch.setattr(runner, "aget_chat_agent", _get_agent)
+    monkeypatch.setattr(runner, "aget_agent", _get_agent)
     monkeypatch.setattr(runner, "get_settings", lambda: settings)
 
-    result = await runner.run_chat_agent(
+    result = await runner.async_run_agent(
         "孩子不肯睡",
         [{"role": "user", "content": "上一句"}, {"role": "assistant", "content": "上一答"}],
         thread_id="s-7",
     )
 
     payload, config = agent.calls[0]
-    assert config == {"configurable": {"thread_id": "s-7"}}
+    assert config["configurable"] == {"thread_id": "s-7"}
     assert len(payload["messages"]) == 1, "有记忆时只传新消息，不重复传历史"
     assert result.thread_id == "s-7"
     assert result.answer == "好的"
@@ -126,15 +125,15 @@ async def test_runner_falls_back_to_history_without_memory(monkeypatch):
     async def _get_agent():
         return agent
 
-    monkeypatch.setattr(runner, "aget_chat_agent", _get_agent)
+    monkeypatch.setattr(runner, "aget_agent", _get_agent)
     monkeypatch.setattr(runner, "get_settings", lambda: settings)
 
-    await runner.run_chat_agent(
+    await runner.async_run_agent(
         "孩子不肯睡",
         [{"role": "user", "content": "上一句"}],
         thread_id="s-8",
     )
 
     payload, config = agent.calls[0]
-    assert config is None
+    assert "configurable" not in config
     assert [item["content"] for item in payload["messages"]] == ["上一句", "孩子不肯睡"]

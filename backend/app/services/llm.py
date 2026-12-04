@@ -60,23 +60,20 @@ class LLMClient(ABC):
         return None
 
 
-class DeepSeekLLM(LLMClient):
-    provider = "deepseek"
+class LangChainLLM(LLMClient):
+    """把 `core/llm.get_chat_model()` 包成本项目的 `LLMClient`。
+
+    模型的选择、base_url、鉴权、超时、代理处理都只在 `core/llm.py` 里做一次，
+    这里不再重复构造 OpenAI 客户端，只负责把 task/context 这层旧接口翻译过去。
+    """
 
     def __init__(self, settings: Settings) -> None:
-        from openai import AsyncOpenAI
+        from backend.app.core.llm import get_chat_model
 
-        if not settings.deepseek_api_key:
-            raise LLMError("DEEPSEEK_API_KEY 未配置")
-        self.model = settings.deepseek_model
-        self._default_temperature = settings.llm_temperature
-        self._default_max_tokens = settings.llm_max_tokens
-        self._client = AsyncOpenAI(
-            api_key=settings.deepseek_api_key,
-            base_url=settings.deepseek_base_url,
-            timeout=settings.llm_timeout_seconds,
-            max_retries=2,
-        )
+        self.provider = settings.llm_active_provider
+        self.model = settings.llm_active_model
+        self._max_tokens = settings.llm_max_tokens
+        self._model = get_chat_model()
 
     async def chat(
         self,
@@ -89,22 +86,26 @@ class DeepSeekLLM(LLMClient):
         context: dict[str, Any] | None = None,
     ) -> LLMResponse:
         started = time.monotonic()
-        kwargs: dict[str, Any] = {
-            "model": self.model,
-            "messages": messages,
-            "temperature": self._default_temperature if temperature is None else temperature,
-            "max_tokens": max_tokens or self._default_max_tokens,
-        }
+        model = self._model
+        bind: dict[str, Any] = {}
+        if temperature is not None:
+            bind["temperature"] = temperature
+        if (max_tokens or self._max_tokens) > 0:
+            bind["max_tokens"] = max_tokens or self._max_tokens
         if json_mode:
-            kwargs["response_format"] = {"type": "json_object"}
+            bind["response_format"] = {"type": "json_object"}
+        if bind:
+            model = model.bind(**bind)
+
         try:
-            completion = await self._client.chat.completions.create(**kwargs)
+            message = await model.ainvoke(messages)
         except Exception as exc:
-            raise LLMError(f"DeepSeek 调用失败: {exc}") from exc
-        choice = completion.choices[0].message.content or ""
-        usage = completion.usage.model_dump() if completion.usage else {}
+            raise LLMError(f"{self.provider} 调用失败: {exc}") from exc
+
+        content = message.content if isinstance(message.content, str) else str(message.content)
+        usage = dict(getattr(message, "usage_metadata", None) or {})
         return LLMResponse(
-            text=choice.strip(),
+            text=content.strip(),
             provider=self.provider,
             model=self.model,
             latency_ms=int((time.monotonic() - started) * 1000),
@@ -112,7 +113,8 @@ class DeepSeekLLM(LLMClient):
         )
 
     async def aclose(self) -> None:
-        await self._client.close()
+        # 模型由 core/llm.py 缓存，生命周期跟随进程，这里不需要关
+        return None
 
 
 class MockLLM(LLMClient):
@@ -155,13 +157,25 @@ def _trim(text: str, limit: int = 120) -> str:
     return text if len(text) <= limit else text[:limit].rstrip() + "…"
 
 
+def _memory_lines(memory_block: str) -> list[str]:
+    """从记忆块里取出条目（"- [偏好] …"），供离线模板引用。"""
+    return [line[2:].strip() for line in (memory_block or "").splitlines() if line.startswith("- ")]
+
+
 def _mock_qa(context: dict[str, Any]) -> str:
     question = context.get("question", "")
     snippets: list[dict[str, Any]] = context.get("snippets", []) or []
     caution = context.get("caution", "")
+    memories = _memory_lines(str(context.get("memory_block") or ""))[:3]
+    # 离线模板也把长期记忆说出来，否则"记住了"在 Mock 模式下完全看不见
+    memory_prefix = (
+        "我记得你之前提到过：\n" + "\n".join(f"- {item}" for item in memories) + "\n\n"
+        if memories
+        else ""
+    )
 
     if not snippets:
-        return (
+        return memory_prefix + (
             "关于这个问题，知识库里暂时没有足够可靠的资料，我不想凭空给你编一个答案。\n\n"
             "可以先做两件事：\n"
             "1. 记录孩子最近一周的具体表现（发生时间、当时情境、你的处理方式）；\n"
@@ -185,7 +199,7 @@ def _mock_qa(context: dict[str, Any]) -> str:
     if caution:
         lines.append("")
         lines.append(f"另外提醒：{caution}")
-    return "\n".join(lines)
+    return memory_prefix + "\n".join(lines)
 
 
 def _mock_followup_draft(context: dict[str, Any]) -> str:
@@ -270,11 +284,12 @@ def _mock_summary(context: dict[str, Any]) -> str:
 
 
 def build_llm(settings: Settings) -> LLMClient:
-    if settings.llm_provider == "deepseek" and settings.deepseek_api_key:
+    provider = settings.llm_active_provider
+    if provider in ("deepseek", "siliconflow"):
         try:
-            return DeepSeekLLM(settings)
-        except LLMError as exc:
-            logger.warning("DeepSeek 初始化失败，降级为 Mock: %s", exc)
-    elif settings.llm_provider == "deepseek":
-        logger.warning("未配置 DEEPSEEK_API_KEY，使用 Mock LLM")
+            return LangChainLLM(settings)
+        except Exception as exc:  # noqa: BLE001 - 初始化失败就降级，保证服务可启动
+            logger.warning("%s 初始化失败，降级为 Mock: %s", provider, exc)
+    elif settings.llm_provider != "mock":
+        logger.warning("没有可用的模型 Key（DEEPSEEK_API_KEY / SILICONFLOW_API_KEY），使用 Mock LLM")
     return MockLLM()

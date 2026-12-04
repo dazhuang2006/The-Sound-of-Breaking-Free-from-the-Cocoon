@@ -23,9 +23,9 @@ from backend.app.schemas.game import (
     GameTurnOut,
 )
 from backend.app.schemas.training import TrainingTurn
-from backend.app.services.game_worlds import world_catalog, world_payload
-from backend.app.services.training import TrainingService
-from backend.app.services.training_world import TrainingWorldService
+from backend.app.services.training.engine import TrainingService
+from backend.app.services.training.game_worlds import world_catalog, world_payload
+from backend.app.services.training.world import TrainingWorldService
 
 logger = get_logger(__name__)
 

@@ -5,14 +5,14 @@
 
 ## 一、代码盘点结论
 
-盘点范围：`app/services/training_scripts.py`、`app/services/training.py`、`app/agents/{graph,nodes,state}.py`、`app/api/v1/training.py`、`frontend/src/views/TrainingView.vue`、`app/db/models.py`。
+盘点范围：`backend/app/services/training/scripts.py`、`backend/app/services/training/engine.py`、`app/agents/{graph,nodes,state}.py`、`app/api/v1/training.py`、`frontend/src/views/TrainingView.vue`、`app/db/models.py`。
 
 | 事实 | 位置 | 对游戏化的约束 |
 | --- | --- | --- |
-| 训练主题只有 6 个，键为 `thanks / help / discomfort / refuse / invite / shopping` | `app/services/training_scripts.py:34` | 游戏必须原样沿用这 6 个 key 与中文名 |
+| 训练主题只有 6 个，键为 `thanks / help / discomfort / refuse / invite / shopping` | `backend/app/services/training/scripts.py:34` | 游戏必须原样沿用这 6 个 key 与中文名 |
 | 每个主题由 3～4 个 `ScenarioStep` 组成（`shopping` 为 4 步） | 同上 | 游戏任务数 = 步骤数，不可自行增删 |
 | 每步有 `prompt / expected / hints(3 级) / praise / example` | 同上 | 提示语与表扬语必须来自后端，不允许前端另写一套 |
-| 状态机 `TrainingService.respond()` 负责评价、分层提示、推进、小结 | `app/services/training.py:170` | 游戏只负责「把情境演出来」，判定必须回流该服务 |
+| 状态机 `TrainingService.respond()` 负责评价、分层提示、推进、小结 | `backend/app/services/training/engine.py:170` | 游戏只负责「把情境演出来」，判定必须回流该服务 |
 | 只有 `active` 训练会被 `analyze` 判定为 `training_turn` | `app/agents/nodes.py:66` | 聊天内训练与独立训练页已有两条入口 |
 | `POST /training/start|{id}/answer|{id}/end` 是既有业务接口 | `app/api/v1/training.py` | 游戏复用这三个接口，不另建训练内核 |
 | ASR `POST /audio/transcribe`、TTS `POST /audio/speech` 已可用 | `app/api/v1/audio.py`、`frontend/src/utils/speech.js` | 游戏内语音输入/朗读直接复用 |
@@ -194,11 +194,11 @@ frontend/src/game/
 
 | 层 | 文件 | 说明 |
 | --- | --- | --- |
-| 世界配置 | `app/services/game_worlds.py` | 四个房间模板 + 六个关卡绑定；`validate_worlds()` 在测试里逐项校验 |
+| 世界配置 | `backend/app/services/training/game_worlds.py` | 四个房间模板 + 六个关卡绑定；`validate_worlds()` 在测试里逐项校验 |
 | 游戏接口 | `app/api/v1/game.py` | 关卡列表、世界+存档、存档写入、游戏回合 |
-| 存档 | `app/services/training_world.py` + `training_world_states` 表 | 坐标夹取、列表去重、最多 120 条操作流水 |
+| 存档 | `backend/app/services/training/world.py` + `training_world_states` 表 | 坐标夹取、列表去重、最多 120 条操作流水 |
 | 继续上次 | `GET /training/sessions` + `POST /training/{id}/abort` | 只把「真的练过」的会话列为可继续；进场景没作答就退出会直接标记 aborted |
-| 语义复判 | `app/services/training_judge.py` | 仅 `deepseek` 且 `GAME_LLM_JUDGE=true` 时可把「换种说法」判过 |
+| 语义复判 | `backend/app/services/training/judge.py` | 仅 `deepseek` 且 `GAME_LLM_JUDGE=true` 时可把「换种说法」判过 |
 | 图入口 | `app/agents/nodes.py` | 带 `training_id` 的请求直接进 `training_turn`，安全审核照常先跑 |
 | 引擎 | `frontend/src/game/*` | 投影、A*、rAF 主循环、深度排序、气泡、作答面板 |
 | 页面 | `frontend/src/views/GameView.vue` | 独立沉浸式路由（无后台侧边栏）；选关 / 游戏 / 完成 / 继续上次 / 对话记录 |

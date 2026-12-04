@@ -6,9 +6,9 @@ from typing import Any
 
 import pytest
 
-from backend.app.agent import qa
 from backend.app.agent.context import AgentContext, use_agent_context
 from backend.app.agent.graphs import main_graph
+from backend.app.agent.graphs.nodes import qa
 from backend.app.core.settings import Settings
 
 
@@ -21,6 +21,16 @@ def test_build_qa_node_uses_subgraph_for_mock(monkeypatch):
     monkeypatch.setattr(main_graph, "get_settings", lambda: Settings(llm_provider="mock"))
     node = main_graph.build_qa_node()
     assert hasattr(node, "ainvoke")  # 编译后的子图
+
+
+def test_build_qa_node_uses_subgraph_for_auto_without_key(monkeypatch):
+    monkeypatch.setattr(
+        main_graph,
+        "get_settings",
+        lambda: Settings(llm_provider="auto", deepseek_api_key="", siliconflow_api_key=""),
+    )
+    node = main_graph.build_qa_node()
+    assert hasattr(node, "ainvoke")
 
 
 def test_build_qa_node_unavailable_when_key_missing(monkeypatch):
@@ -57,7 +67,7 @@ async def test_unavailable_node_answers_honestly():
 
 @pytest.mark.asyncio
 async def test_search_tool_records_hits_for_citations():
-    from backend.app.services.vectorstore import KnowledgeChunk, SearchHit
+    from backend.app.services.rag.vectorstore import KnowledgeChunk, SearchHit
     from backend.tools import search_knowledge
 
     class _KB:

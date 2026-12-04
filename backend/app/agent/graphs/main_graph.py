@@ -45,7 +45,7 @@ from typing import Any
 
 from langgraph.graph import END, START, StateGraph
 
-from backend.app.agent import nodes, qa
+from backend.app.agent.graphs.nodes import nodes, qa
 from backend.app.agent.state import AgentState
 from backend.app.core.settings import get_settings
 
@@ -93,14 +93,16 @@ def build_qa_subgraph() -> Any:
 def build_qa_node() -> Any:
     """答疑入口按配置三选一：
 
-    - deepseek + key：工具 Agent（create_agent + TOOLS_CHAT）
-    - deepseek 无 key：直接回「大模型暂不可用」
-    - mock：确定性自省子图（离线演示 / 测试）
+    - 配了可用模型（DeepSeek 优先，其次 SiliconFlow）：LangGraph 工具 Agent
+    - 显式指定了 provider 但没 key：直接回「大模型暂不可用」
+    - mock / auto 且没有任何 key：确定性自省子图（离线演示 / 测试）
     """
     settings = get_settings()
-    if settings.llm_provider == "deepseek":
-        return qa.qa_agent if settings.llm_configured else qa.qa_unavailable
-    return build_qa_subgraph()
+    if settings.llm_configured:
+        return qa.qa_agent
+    if settings.llm_provider in ("mock", "auto"):
+        return build_qa_subgraph()
+    return qa.qa_unavailable
 
 
 def build_graph() -> Any:

@@ -105,6 +105,7 @@ def create_app() -> FastAPI:
         components.update(
             {
                 "llm": services.llm.provider,
+                "llm_model": settings.llm_active_model,
                 "llm_configured": settings.llm_configured,
                 "memory": _memory_mode(settings),
                 "embedder": services.embedder.name,
