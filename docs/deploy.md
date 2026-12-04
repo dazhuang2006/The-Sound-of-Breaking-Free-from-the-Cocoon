@@ -11,7 +11,7 @@
 | 数据库 | MySQL 8（容器内，自动初始化） | SQLite 单文件 |
 | 前端 | 构建镜像时自动打包 | 必须本机先构建再上传 |
 | 依赖 | 只要 Docker | 需要 Python 3.11+ |
-| 数据持久化 | Docker volume | `data/app.db` 文件 |
+| 数据持久化 | Docker volume | `backend/data/app.db` 文件 |
 | 推荐度 | ★★★★★ 一条命令起全套 | ★★★☆ 最省权限 |
 
 两条路线**不要混用**。下面按顺序给。
@@ -20,7 +20,7 @@
 
 ## 1. 把代码送到服务器
 
-前端产物 `web/dist/` 被 `.gitignore` 排除了（`web/dist/` 在忽略列表里），所以：
+前端产物 `frontend/dist/` 被 `.gitignore` 排除了（`frontend/dist/` 在忽略列表里），所以：
 
 - **路线 A**：Dockerfile 里会用 Node 自动构建，服务器上不需要 node；
 - **路线 B**：必须在你本机先构建，再连 `dist` 一起传上去，否则打开就是白屏/404。
@@ -33,10 +33,10 @@
 cd D:\python\xiangmu\soud
 
 # 前端产物（路线 B 必需；路线 A 也可带着，省得服务器再构建）
-cd web; npm install; npm run build; cd ..
+cd frontend; npm install; npm run build; cd ..
 
 # 打一个不含虚拟环境/依赖/密钥/数据的包
-tar -czf soud-deploy.tar.gz --exclude=.git --exclude=.venv --exclude=node_modules --exclude=data --exclude=.env .
+tar -czf soud-deploy.tar.gz --exclude=.git --exclude=.venv --exclude=node_modules --exclude=backend/data --exclude=.env .
 ```
 
 > `tar` 是 Windows 10 以后自带的，不用另装。包体大约几 MB。
@@ -53,7 +53,7 @@ scp soud-deploy.tar.gz root@<公网IP>:/tmp/
 sudo mkdir -p /opt/soud
 sudo tar -xzf /tmp/soud-deploy.tar.gz -C /opt/soud
 sudo chown -R $USER:$USER /opt/soud
-ls /opt/soud        # 应该看到 app/ web/ knowledge/ Dockerfile ...
+ls /opt/soud        # 应该看到 backend/ frontend/ Dockerfile ...
 ```
 
 ### 1.2 或者直接在服务器 clone（服务器能访问 GitHub 时）
@@ -144,7 +144,7 @@ curl -s http://127.0.0.1:8000/health
 ### 2.4 初始化演示数据（可选）
 
 ```bash
-docker compose exec api python -m scripts.seed_demo
+docker compose exec -w /app api python -m backend.scripts.seed_demo
 ```
 
 会创建账号 `demo / demo123456`、孩子档案和 7 天记录，答辩演示直接用。
@@ -167,7 +167,7 @@ sudo apt update && sudo apt install -y python3 python3-venv python3-pip
 cd /opt/soud
 python3 -m venv .venv
 .venv/bin/pip install -U pip -i https://pypi.tuna.tsinghua.edu.cn/simple
-.venv/bin/pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
+.venv/bin/pip install -r backend/requirements/base.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
 ```
 
 > 如果报内存不足（1G 小机器常见），先加 swap，或只装必需包。
@@ -351,7 +351,7 @@ sudo systemctl stop soud && sudo systemctl start soud
 
 # 备份数据
 docker run --rm -v pojian-voice_mysql_data:/data -v $PWD:/backup alpine tar czf /backup/mysql-$(date +%F).tar.gz -C /data .   # 路线 A
-cp data/app.db data/app.db.$(date +%F)                                                                                          # 路线 B
+cp backend/data/app.db backend/data/app.db.$(date +%F)                                                                          # 路线 B
 ```
 
 ---
@@ -361,7 +361,7 @@ cp data/app.db data/app.db.$(date +%F)                                          
 | 现象 | 原因 | 处理 |
 | --- | --- | --- |
 | 浏览器弹「网络异常，请稍后再试」 | 端口没放行 / 服务没起 | 先 `curl` 服务器本机 `/health`，再查安全组 |
-| 页面白屏、控制台 404 | `web/dist` 没构建或没上传（路线 B） | 本机 `cd web && npm run build` 后重传 |
+| 页面白屏、控制台 404 | `frontend/dist` 没构建或没上传（路线 B） | 本机 `cd frontend && npm run build` 后重传 |
 | 启动即退出：`生产环境必须通过 SECRET_KEY 配置…` | `ENV=prod` 但密钥是默认值或太短 | 换 32 位以上随机串 |
 | `Can't connect to MySQL server on '127.0.0.1'` | `.env` 里写了本机 MySQL 地址 | 路线 B 改成 SQLite；路线 A 删掉这行 |
 | `docker compose` 报 `port is already allocated` | 端口被占用 | 改 `.env` 的 `API_HOST_PORT` |
@@ -440,7 +440,7 @@ PRAGMA synchronous=NORMAL;
 备份用 `sqlite3` 的 backup API（不是直接 cp，避免拷到写了一半的文件），保留 7 天：
 
 ```python
-con = sqlite3.connect("/opt/soud/data/app.db")
+con = sqlite3.connect("/opt/soud/backend/data/app.db")
 bck = sqlite3.connect(f"/root/backups/soud/app-{stamp}.db")
 con.backup(bck)
 ```

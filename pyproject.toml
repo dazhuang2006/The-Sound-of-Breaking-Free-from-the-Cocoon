@@ -5,7 +5,7 @@ description = "破茧之声：自闭症儿童居家康复与医疗随访 AI 智�
 requires-python = ">=3.11"
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["backend/tests"]
 asyncio_mode = "auto"
 addopts = "-q"
 filterwarnings = [
@@ -21,6 +21,6 @@ select = ["E", "F", "I", "UP", "B"]
 ignore = ["E501"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S101", "B011"]
-"app/api/*.py" = ["B008"]
-"app/api/v1/*.py" = ["B008"]
+"backend/tests/*" = ["S101", "B011"]
+"backend/app/api/*.py" = ["B008"]
+"backend/app/api/v1/*.py" = ["B008"]

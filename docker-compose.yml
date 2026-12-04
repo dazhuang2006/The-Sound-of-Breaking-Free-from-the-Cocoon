@@ -41,7 +41,7 @@ services:
       redis:
         condition: service_started
     volumes:
-      - ./data:/app/data
+      - ./backend/data:/app/backend/data
     restart: unless-stopped
 
   mysql:

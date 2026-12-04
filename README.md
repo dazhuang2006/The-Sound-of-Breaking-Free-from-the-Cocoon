@@ -11,8 +11,8 @@
 
 | 资料 | 位置 | 说明 |
 | --- | --- | --- |
-| 应用代码 | [`app/`](app/)、[`web/`](web/)、[`scripts/`](scripts/)、[`tests/`](tests/) | FastAPI + LangGraph 后端、Vue3 前端、入库/演示脚本、66 个测试 |
-| RAG 知识库 | [`knowledge/`](knowledge/) | 20 篇 Markdown（KB-01…KB-20），带来源分级与审核状态，约 251 个检索块 |
+| 应用代码 | [`backend/`](backend/)、[`frontend/`](frontend/)、[`scripts/`](backend/scripts/)、[`tests/`](backend/tests/) | FastAPI + LangGraph 后端、Vue3 前端、入库/演示脚本、66 个测试 |
+| RAG 知识库 | [`knowledge/`](backend/knowledge/) | 20 篇 Markdown（KB-01…KB-20），带来源分级与审核状态，约 251 个检索块 |
 | 初版留档 | [`knowledge_archive_v1/`](knowledge_archive_v1/) | 最初 11 篇知识文档，已被 20 篇版本替代，仅留档 |
 | 架构图 | [`docs/diagrams/`](docs/diagrams/) | 系统架构、LangGraph 主图、答疑子图三张 PNG |
 | 部署与设计文档 | [`docs/`](docs/) | 部署清单、设计系统、2D 游戏设计、界面截图 |
@@ -72,45 +72,51 @@
 
 ```text
 soud/
-├── app/
-│   ├── main.py                 # 应用装配、lifespan、健康检查、静态资源托管
-│   ├── core/                   # 配置、日志、JWT / scrypt 密码
-│   ├── db/                     # 异步引擎、ORM 模型（9 张表）
-│   ├── schemas/                # Pydantic 请求/响应模型
-│   ├── api/v1/                 # auth / children / chat / training / game / followup / knowledge / safety
-│   ├── agents/
-│   │   ├── graph.py            # LangGraph 主图装配
-│   │   ├── nodes.py            # 9 个节点（含安全拦截与路由、游戏回合入口）
-│   │   ├── state.py            # 状态定义
-│   │   └── prompts.py          # 角色、答疑、随访 Prompt
-│   └── services/
-│       ├── llm.py              # DeepSeek 客户端 + 离线 Mock
-│       ├── embeddings.py       # BGE-M3 / HTTP / 特征哈希
-│       ├── vectorstore.py      # Milvus / 内存索引
-│       ├── knowledge.py        # 切分、入库、混合检索、引用
-│       ├── safety.py           # 医疗安全规则引擎（输入 + 输出两层）
-│       ├── training.py         # 情景训练状态机
-│       ├── training_scripts.py # 六类场景脚本
-│       ├── game_worlds.py      # 2D 世界配置：房间 / 角色 / 热点 / 任务绑定
-│       ├── training_world.py   # 游戏存档（房间、坐标、已观察热点）
-│       ├── training_judge.py   # DeepSeek 语义复判（可选，只增不减）
-│       ├── followup.py         # 每日记录、指标聚合、阶段小结、语音草稿
-│       ├── audio.py            # 音频头/大小/时长校验（ffmpeg）
-│       ├── asr/                # ASR Provider：FunASR / HTTP / disabled
-│       ├── chat.py             # 会话编排：上下文 → 图 → 落库 → 缓存
-│       └── container.py        # 服务容器与启动自检
-├── knowledge/                  # 20 篇知识文档 KB-01…KB-20（Markdown + front matter，约 251 块）
-├── knowledge_archive_v1/       # 初版 11 篇知识文档（已下线，留档）
-├── docs/                       # 部署、设计系统、2D 游戏设计、截图、架构图
-│   └── diagrams/               # 01-architecture / 02-langgraph-main / 03-langgraph-qa-subgraph
-├── scripts/                    # 入库、演示数据、端到端冒烟
-├── tests/                      # 66 个测试
-├── web/                        # Vue3 前端（工作台 / 档案 / 答疑 / 2D 游戏 / 随访 / 设置）
+├── backend/                    # 后端工程根：进这个目录启动、跑测试、跑脚本
+│   ├── app/
+│   │   ├── main.py             # 应用装配、lifespan、健康检查、静态资源托管
+│   │   ├── core/               # 配置、日志、JWT / scrypt 密码
+│   │   ├── db/                 # 异步引擎、ORM 模型（9 张表）
+│   │   ├── schemas/            # Pydantic 请求/响应模型
+│   │   ├── api/v1/             # auth / children / chat / training / game / followup / knowledge / safety
+│   │   ├── agents/
+│   │   │   ├── graph.py        # LangGraph 主图装配
+│   │   │   ├── nodes.py        # 9 个节点（含安全拦截与路由、游戏回合入口）
+│   │   │   ├── state.py        # 状态定义
+│   │   │   └── prompts.py      # 角色、答疑、随访 Prompt
+│   │   └── services/
+│   │       ├── llm.py          # DeepSeek 客户端 + 离线 Mock
+│   │       ├── embeddings.py   # BGE-M3 / HTTP / 特征哈希
+│   │       ├── vectorstore.py  # Milvus / 内存索引
+│   │       ├── knowledge.py    # 切分、入库、混合检索、引用
+│   │       ├── safety.py       # 医疗安全规则引擎（输入 + 输出两层）
+│   │       ├── training.py     # 情景训练状态机
+│   │       ├── training_scripts.py # 六类场景脚本
+│   │       ├── game_worlds.py  # 2D 世界配置：房间 / 角色 / 热点 / 任务绑定
+│   │       ├── training_world.py # 游戏存档（房间、坐标、已观察热点）
+│   │       ├── training_judge.py # DeepSeek 语义复判（可选，只增不减）
+│   │       ├── followup.py     # 每日记录、指标聚合、阶段小结、语音草稿
+│   │       ├── audio.py        # 音频头/大小/时长校验（ffmpeg）
+│   │       ├── asr/            # ASR Provider：FunASR / HTTP / disabled
+│   │       ├── chat.py         # 会话编排：上下文 → 图 → 落库 → 缓存
+│   │       └── container.py    # 服务容器与启动自检
+│   ├── knowledge/              # 20 篇知识文档 KB-01…KB-20（Markdown + front matter，约 251 块）
+│   ├── data/                   # 运行时数据：SQLite、向量索引、音频临时文件（不入库）
+│   ├── requirements/           # base / dev / asr / rag 四份依赖清单
+│   ├── scripts/                # 入库、演示数据、端到端冒烟
+│   ├── tests/                  # 66 个测试
+│   └── __init__.py             # 让 backend 成为包，内部导入统一走 backend.app.*
+├── frontend/                   # Vue3 前端（工作台 / 档案 / 答疑 / 2D 游戏 / 随访 / 设置）
 │   ├── src/styles.css          # 星星的孩子设计系统：主题变量 + 统一组件样式
 │   ├── src/components/         # AppIcon / StateBlock / TrendChart / VoiceRecorder / SafetyBanner
 │   └── src/game/               # 统一游戏引擎：等距投影、A* 寻路、房间与角色手绘 SVG
+├── docs/                       # 部署、设计系统、2D 游戏设计、界面截图
+├── run.py                      # 本地启动入口：在根目录 python run.py
+├── pyproject.toml              # pytest / ruff 配置（统一放根目录，一次覆盖前后端）
+├── Dockerfile
 ├── docker-compose.yml          # api + mysql + redis（可选 milvus profile）
-└── requirements*.txt
+├── .env / .env.example
+└── README.md
 ```
 
 ### 2.1 前端视觉系统：星星的孩子
@@ -171,7 +177,7 @@ flowchart TB
     API --> RD[("Redis / 内存缓存")]
 ```
 
-**关键取舍**：所有外部依赖都有降级路径，`uvicorn app.main:app` 在裸机上就能跑通全链路：
+**关键取舍**：所有外部依赖都有降级路径，`uvicorn backend.app.main:app` 在裸机上就能跑通全链路：
 
 | 组件 | 生产 | 默认 / 降级 |
 | --- | --- | --- |
@@ -355,35 +361,41 @@ flowchart TD
 ```bash
 python -m venv .venv && .venv\Scripts\activate     # Windows
 # source .venv/bin/activate                        # macOS / Linux
-pip install -r requirements-dev.txt
+pip install -r backend/requirements/dev.txt
 
 cp .env.example .env        # 默认 mock LLM + hash 向量 + SQLite + 内存向量库
-python -m scripts.seed_demo # 演示账号 demo / demo123456、孩子档案、7 天记录
+python -m backend.scripts.seed_demo   # 演示账号 demo / demo123456、孩子档案、7 天记录
 
 python run.py               # 唯一需要执行的入口文件；默认 http://127.0.0.1:8000
 # 端口被占用会自动顺延，也可以指定：PORT=8010 python run.py（Windows：$env:PORT=8010; python run.py）
-# 开发热重载：RELOAD=1 python run.py（只监听 app/，不会因为 node_modules 或数据库文件变化而重载）
+# 开发热重载：RELOAD=1 python run.py（只监听 backend/app/，不会因为 node_modules 或数据库文件变化而重载）
 # 其它可选：HOST=0.0.0.0（局域网访问）、WORKERS=4（多进程）、OPEN=1（就绪后自动开浏览器）、
 #          ACCESS_LOG=0（关闭访问日志）、PORT_SPAN=200（端口顺延范围）
 ```
 
-`run.py` 只做一件事：用 uvicorn 启动 `app/main.py` 里的 `app`。前后端一起访问
-`http://127.0.0.1:<端口>`（需先构建 `web/dist`，见下）。
+`run.py` 只做一件事：在项目根目录用 uvicorn 启动 `backend/app/main.py` 里的 `app`（导入名 `backend.app.main`），
+所以 `python run.py` 永远在项目根目录执行。前后端一起访问 `http://127.0.0.1:<端口>`（需先构建 `frontend/dist`，见下）。
 
 > 想用本机 MySQL 而不是 SQLite？在 `.env` 里设置
 > `DATABASE_URL=mysql+aiomysql://pojian:密码@127.0.0.1:3306/pojian?charset=utf8mb4`，
 > 建库建号方式见 [6.4 密钥与配置管理](#64-密钥与配置管理)。
 
+> **报 `ModuleNotFoundError`（比如 `numpy`）基本只有一种原因：用的是别的解释器。**
+> 命令行里先 `.\.venv\Scripts\Activate.ps1`（提示符前会出现 `(.venv)`），或者直接写
+> `.\.venv\Scripts\python.exe run.py` / `.\.venv\Scripts\python.exe -m pytest -q`；
+> IDE 里把 Project Interpreter 指到 `.venv\Scripts\python.exe`。
+> `run.py` 启动前会自检依赖，缺东西时会直接告诉你当前解释器路径和该用哪个。
+
 另开一个终端启动前端：
 
 ```bash
-cd web
+cd frontend
 pnpm install
 pnpm dev     # http://localhost:5173（已配置 /api 代理到 8000）
 ```
 
 打开 <http://localhost:5173>，用 `demo / demo123456` 登录。
-也可以只跑后端：`cd web && pnpm build` 后，`web/dist` 会被 FastAPI 自动托管在 <http://localhost:8000>。
+也可以只跑后端：`cd frontend && pnpm build` 后，`frontend/dist` 会被 FastAPI 自动托管在 <http://localhost:8000>。
 
 ### 6.2 接入真实模型
 
@@ -393,13 +405,13 @@ LLM_PROVIDER=deepseek
 DEEPSEEK_API_KEY=sk-xxxx
 
 # 有 GPU / 本地模型时
-pip install -r requirements-rag.txt
+pip install -r backend/requirements/rag.txt
 EMBEDDING_PROVIDER=bge-m3
 VECTOR_BACKEND=milvus
 MILVUS_URI=http://127.0.0.1:19530
 ```
 
-重新入库：`python -m scripts.ingest_kb`。
+重新入库：`python -m backend.scripts.ingest_kb`。
 
 ### 6.3 Docker Compose
 
@@ -461,7 +473,7 @@ GRANT ALL PRIVILEGES ON pojian.* TO 'pojian'@'localhost';
 ```bash
 # 建议 Python 3.10-3.12；先装 torch 与 torchaudio
 pip install torch torchaudio
-pip install -r requirements-asr.txt
+pip install -r backend/requirements/asr.txt
 ```
 
 `.env`：
@@ -623,8 +635,8 @@ ngrok 提示页，点 “Visit Site” 即可；前端已在 Axios 里带上 `ng
 ## 9. 测试与验证
 
 ```bash
-python -m pytest -q            # 66 passed
-python -m scripts.smoke_e2e    # 对运行中的服务跑完整链路
+python -m pytest -q               # 66 passed
+python -m backend.scripts.smoke_e2e  # 对运行中的服务跑完整链路
 ```
 
 测试覆盖：
@@ -693,7 +705,7 @@ python -m scripts.smoke_e2e    # 对运行中的服务跑完整链路
 
 | 资料 | 位置 | 说明 |
 | --- | --- | --- |
-| RAG 知识库 | [`knowledge/`](knowledge/) | 20 篇 Markdown（KB-01…KB-20），约 251 个检索块；应用实际读取这里 |
+| RAG 知识库 | [`knowledge/`](backend/knowledge/) | 20 篇 Markdown（KB-01…KB-20），约 251 个检索块；应用实际读取这里 |
 | 初版留档 | [`knowledge_archive_v1/`](knowledge_archive_v1/) | 最初 11 篇知识文档，已下线，仅留档 |
 | 架构图 | [`docs/diagrams/`](docs/diagrams/) | 系统架构、LangGraph 主图、答疑子图三张 PNG |
 
@@ -711,7 +723,7 @@ python -m scripts.smoke_e2e    # 对运行中的服务跑完整链路
 8. [《孤独症儿童关爱促进行动实施方案（2024—2028年）》](https://zc.gjzwfw.gov.cn/art/2024/9/26/art_14_76475.html)
 9. [《中华人民共和国个人信息保护法》](http://www.npc.gov.cn/npc/c2/c30834/202108/t20210820_313088.html)
 
-项目自有内容：六类情景训练脚本、随访字段、2D 游戏世界配置来自 [`app/services/`](app/services/)，属于产品设计，不替代临床指南。
+项目自有内容：六类情景训练脚本、随访字段、2D 游戏世界配置来自 [`app/services/`](backend/app/services/)，属于产品设计，不替代临床指南。
 
 ### 12.3 当前状态（2026-11-08）
 

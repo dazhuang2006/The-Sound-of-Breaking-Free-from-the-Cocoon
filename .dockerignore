@@ -1,13 +1,13 @@
 .git
 .gitignore
-data
-web/node_modules
-web/dist
+backend/data
+frontend/node_modules
+frontend/dist
 __pycache__
 *.pyc
 .pytest_cache
 .ruff_cache
 .venv
 .env
-tests
+backend/tests
 docs

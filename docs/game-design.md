@@ -5,7 +5,7 @@
 
 ## 一、代码盘点结论
 
-盘点范围：`app/services/training_scripts.py`、`app/services/training.py`、`app/agents/{graph,nodes,state}.py`、`app/api/v1/training.py`、`web/src/views/TrainingView.vue`、`app/db/models.py`。
+盘点范围：`app/services/training_scripts.py`、`app/services/training.py`、`app/agents/{graph,nodes,state}.py`、`app/api/v1/training.py`、`frontend/src/views/TrainingView.vue`、`app/db/models.py`。
 
 | 事实 | 位置 | 对游戏化的约束 |
 | --- | --- | --- |
@@ -15,8 +15,8 @@
 | 状态机 `TrainingService.respond()` 负责评价、分层提示、推进、小结 | `app/services/training.py:170` | 游戏只负责「把情境演出来」，判定必须回流该服务 |
 | 只有 `active` 训练会被 `analyze` 判定为 `training_turn` | `app/agents/nodes.py:66` | 聊天内训练与独立训练页已有两条入口 |
 | `POST /training/start|{id}/answer|{id}/end` 是既有业务接口 | `app/api/v1/training.py` | 游戏复用这三个接口，不另建训练内核 |
-| ASR `POST /audio/transcribe`、TTS `POST /audio/speech` 已可用 | `app/api/v1/audio.py`、`web/src/utils/speech.js` | 游戏内语音输入/朗读直接复用 |
-| 前端训练页目前是「文字对话框 + 文本框」 | `web/src/views/TrainingView.vue` | 需要替换为可点击探索的 2D 舞台，但保留原页面作为无障碍降级入口 |
+| ASR `POST /audio/transcribe`、TTS `POST /audio/speech` 已可用 | `app/api/v1/audio.py`、`frontend/src/utils/speech.js` | 游戏内语音输入/朗读直接复用 |
+| 前端训练页目前是「文字对话框 + 文本框」 | `frontend/src/views/TrainingView.vue` | 需要替换为可点击探索的 2D 舞台，但保留原页面作为无障碍降级入口 |
 | 测试断言 6 个场景 key 与 3 步流程 | `tests/test_training.py:8` | 任何改动必须保持这些断言通过 |
 
 ## 二、场景映射表（真实配置 → 游戏世界）
@@ -133,7 +133,7 @@
 六个场景共用同一套引擎，只有配置不同。
 
 ```text
-web/src/game/
+frontend/src/game/
 ├── iso.js                 # 等距投影 / 反投影 / 深度排序键
 ├── pathfinding.js         # 网格 A* + 直线可达裁剪（点击寻路）
 ├── useGameEngine.js       # 角色状态、rAF 主循环、寻路、互动、对话、任务同步
@@ -147,7 +147,7 @@ web/src/game/
 └── game.css               # 马卡龙配色、气泡、任务卡、完成页
 ```
 
-页面层在 `web/src/views/GameView.vue`：选关 → 进入世界 → 回合推进 → 完成页，
+页面层在 `frontend/src/views/GameView.vue`：选关 → 进入世界 → 回合推进 → 完成页，
 顶部任务卡、步骤圆点、朗读开关、对话记录与底部「教练条 + 作答面板」都在这里编排。
 
 数据契约（后端 → 前端）：`GET /api/v1/game/scenarios` 返回六个世界摘要；`GET /api/v1/game/{training_id}` 返回
@@ -200,8 +200,8 @@ web/src/game/
 | 继续上次 | `GET /training/sessions` + `POST /training/{id}/abort` | 只把「真的练过」的会话列为可继续；进场景没作答就退出会直接标记 aborted |
 | 语义复判 | `app/services/training_judge.py` | 仅 `deepseek` 且 `GAME_LLM_JUDGE=true` 时可把「换种说法」判过 |
 | 图入口 | `app/agents/nodes.py` | 带 `training_id` 的请求直接进 `training_turn`，安全审核照常先跑 |
-| 引擎 | `web/src/game/*` | 投影、A*、rAF 主循环、深度排序、气泡、作答面板 |
-| 页面 | `web/src/views/GameView.vue` | 独立沉浸式路由（无后台侧边栏）；选关 / 游戏 / 完成 / 继续上次 / 对话记录 |
+| 引擎 | `frontend/src/game/*` | 投影、A*、rAF 主循环、深度排序、气泡、作答面板 |
+| 页面 | `frontend/src/views/GameView.vue` | 独立沉浸式路由（无后台侧边栏）；选关 / 游戏 / 完成 / 继续上次 / 对话记录 |
 | 入口 | 工作台「今日训练计划」 | 带 `?scenario=thanks` 直接进关，与后台品牌色衔接 |
 
 浏览器实测（headless Chrome + CDP，1600×1000 窗口）：六个关卡各走完一遍，
