@@ -16,8 +16,8 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.app.core.config import Settings, get_settings
 from backend.app.core.logging import get_logger
+from backend.app.core.settings import Settings, get_settings
 from backend.app.db.models import Child, FollowupRecord, FollowupSummary
 from backend.app.schemas.followup import FollowupRecordCreate, VoiceDraft
 from backend.app.services.llm import LLMClient, LLMError
@@ -189,7 +189,7 @@ class FollowupService:
         if not text:
             raise ValueError("转写文本不能为空")
 
-        from backend.app.agents.prompts import VOICE_DRAFT_SYSTEM, VOICE_DRAFT_USER
+        from backend.app.agent.prompts import VOICE_DRAFT_SYSTEM, VOICE_DRAFT_USER
 
         prompt = VOICE_DRAFT_SYSTEM + "\n\n" + VOICE_DRAFT_USER.format(transcription=text)
         try:
@@ -235,7 +235,7 @@ class FollowupService:
     def _build_prompt(
         child: Child, metrics: dict[str, Any], records_text: str, days: int
     ) -> str:
-        from backend.app.agents.prompts import SUMMARY_SYSTEM, SUMMARY_USER_TEMPLATE
+        from backend.app.agent.prompts import SUMMARY_SYSTEM, SUMMARY_USER_TEMPLATE
 
         return (
             SUMMARY_SYSTEM

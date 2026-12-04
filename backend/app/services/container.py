@@ -7,9 +7,9 @@ from typing import Any
 
 from sqlalchemy import select
 
-from backend.app.agents.graph import build_graph
-from backend.app.core.config import Settings, get_settings
+from backend.app.agent.graphs.main_graph import build_graph
 from backend.app.core.logging import get_logger
+from backend.app.core.settings import Settings, get_settings
 from backend.app.db.base import get_session_factory
 from backend.app.db.models import KnowledgeDoc
 from backend.app.services.asr import ASRProvider, build_asr
@@ -18,6 +18,7 @@ from backend.app.services.embeddings import Embedder, build_embedder
 from backend.app.services.followup import FollowupService
 from backend.app.services.knowledge import KnowledgeBase, load_markdown_documents, split_document
 from backend.app.services.llm import LLMClient, build_llm
+from backend.app.services.memory import MemoryService
 from backend.app.services.training import TrainingService
 from backend.app.services.training_judge import TrainingJudge
 from backend.app.services.training_world import TrainingWorldService
@@ -37,6 +38,7 @@ class Services:
     cache: CacheBackend
     training: TrainingService
     followup: FollowupService
+    memory: MemoryService
     asr: ASRProvider
     tts: TTSProvider
     training_judge: TrainingJudge
@@ -60,6 +62,7 @@ async def build_services(settings: Settings | None = None) -> Services:
         cache=cache,
         training=TrainingService(settings),
         followup=FollowupService(llm, settings),
+        memory=MemoryService(),
         asr=build_asr(settings),
         tts=build_tts(settings),
         training_judge=TrainingJudge(llm, settings),

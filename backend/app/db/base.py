@@ -13,8 +13,8 @@ from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 
-from backend.app.core.config import get_settings
 from backend.app.core.logging import get_logger
+from backend.app.core.settings import get_settings
 
 logger = get_logger(__name__)
 

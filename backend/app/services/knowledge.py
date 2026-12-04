@@ -18,8 +18,8 @@ from datetime import UTC
 from pathlib import Path
 from typing import Any
 
-from backend.app.core.config import BASE_DIR, Settings, get_settings
 from backend.app.core.logging import get_logger
+from backend.app.core.settings import BASE_DIR, Settings, get_settings
 from backend.app.services.embeddings import Embedder
 from backend.app.services.vectorstore import KnowledgeChunk, SearchHit, VectorStore
 

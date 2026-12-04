@@ -64,6 +64,24 @@ class Settings(BaseSettings):
     llm_temperature: float = 0.5
     llm_timeout_seconds: float = 60.0
     llm_max_tokens: int = 900
+    # ---- Agent 熔断：单轮对话里模型 / 工具最多调几次，防死循环烧钱 ----
+    agent_max_model_calls: int = 8
+    agent_max_tool_calls: int = 12
+
+    # ---- 会话记忆（checkpoint）与上下文管理 ----
+    checkpoint_enabled: bool = True
+    checkpoint_db_path: Path = BASE_DIR / "data" / "checkpoints.sqlite3"
+    sqlite_busy_timeout_ms: int = 5_000
+    # ---- 长期记忆（跨会话，按用户挂钩）----
+    memory_enabled: bool = True
+    memory_inject_limit: int = 5
+    # 输入 token 超过它才清理旧工具结果；keep = 保留最近几条
+    agent_context_trigger_tokens: int = 40_000
+    agent_context_keep_tool_results: int = 4
+    agent_context_placeholder: str = "[已清理：较早的工具结果被压缩以节省上下文]"
+    # 与 ASR/TTS 同理：本机代理变量格式不标准（NO_PROXY 含 [::1]）时，
+    # httpx 会在解析代理阶段直接抛 InvalidURL，关掉 trust_env 走直连。
+    llm_trust_env: bool = False
 
     # ---------- 向量化 ----------
     embedding_provider: Literal["hash", "bge-m3", "http"] = "hash"
@@ -93,7 +111,6 @@ class Settings(BaseSettings):
     rag_chunk_size: int = 320
     rag_chunk_overlap: int = 60
     rag_lexical_weight: float = 0.25
-    rag_use_history_query: bool = True
 
     # ---------- 业务 ----------
     history_window: int = 10
@@ -149,6 +166,8 @@ class Settings(BaseSettings):
         if self.database_url.startswith("sqlite") and ":///./" in self.database_url:
             head, tail = self.database_url.split(":///./", 1)
             self.database_url = f"{head}:///{(BASE_DIR / tail).resolve().as_posix()}"
+        if not self.checkpoint_db_path.is_absolute():
+            self.checkpoint_db_path = (BASE_DIR / self.checkpoint_db_path).resolve()
         return self
 
     @model_validator(mode="after")
@@ -169,6 +188,11 @@ class Settings(BaseSettings):
     @property
     def is_sqlite(self) -> bool:
         return self.database_url.startswith("sqlite")
+
+    @property
+    def llm_configured(self) -> bool:
+        """是否具备调用真实模型的最小条件（property 不进 model_fields，也不进 repr）。"""
+        return self.llm_provider == "deepseek" and bool(self.deepseek_api_key.strip())
 
 
 @lru_cache(maxsize=1)

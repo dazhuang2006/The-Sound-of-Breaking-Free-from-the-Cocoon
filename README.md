@@ -11,7 +11,7 @@
 
 | 资料 | 位置 | 说明 |
 | --- | --- | --- |
-| 应用代码 | [`backend/`](backend/)、[`frontend/`](frontend/)、[`scripts/`](backend/scripts/)、[`tests/`](backend/tests/) | FastAPI + LangGraph 后端、Vue3 前端、入库/演示脚本、66 个测试 |
+| 应用代码 | [`backend/`](backend/)、[`frontend/`](frontend/)、[`tools/`](backend/tools/)、[`test/`](backend/test/) | FastAPI + LangGraph 后端、Vue3 前端、模型可调用的工具、92 个测试 |
 | RAG 知识库 | [`knowledge/`](backend/knowledge/) | 20 篇 Markdown（KB-01…KB-20），带来源分级与审核状态，约 251 个检索块 |
 | 初版留档 | [`knowledge_archive_v1/`](knowledge_archive_v1/) | 最初 11 篇知识文档，已被 20 篇版本替代，仅留档 |
 | 架构图 | [`docs/diagrams/`](docs/diagrams/) | 系统架构、LangGraph 主图、答疑子图三张 PNG |
@@ -75,15 +75,24 @@ soud/
 ├── backend/                    # 后端工程根：进这个目录启动、跑测试、跑脚本
 │   ├── app/
 │   │   ├── main.py             # 应用装配、lifespan、健康检查、静态资源托管
-│   │   ├── core/               # 配置、日志、JWT / scrypt 密码
+│   │   ├── core/
+│   │   │   ├── settings.py     # 全局配置（含 llm_configured）
+│   │   │   ├── llm.py          # 唯一的模型入口：get_chat_model + MissingLLMConfigError
+│   │   │   ├── logging.py
+│   │   │   └── security.py
 │   │   ├── db/                 # 异步引擎、ORM 模型（9 张表）
 │   │   ├── schemas/            # Pydantic 请求/响应模型
-│   │   ├── api/v1/             # auth / children / chat / training / game / followup / knowledge / safety
-│   │   ├── agents/
-│   │   │   ├── graph.py        # LangGraph 主图装配
+│   │   ├── api/routes/         # auth / children / chat / training / game / followup / knowledge / memory / safety
+│   │   ├── agent/
+│   │   │   ├── graphs/main_graph.py # 主图 + 答疑子图装配
+│   │   │   ├── build.py        # create_agent：工具 + 熔断 + 上下文压缩 + checkpointer
+│   │   │   ├── runner.py       # 跑一轮：thread_id、调用统计
+│   │   │   ├── qa.py           # 答疑节点（Agent / 暂不可用 两态）
+│   │   │   ├── store/persistence.py # AsyncSqliteSaver，会话记忆落盘
 │   │   │   ├── nodes.py        # 9 个节点（含安全拦截与路由、游戏回合入口）
 │   │   │   ├── state.py        # 状态定义
-│   │   │   └── prompts.py      # 角色、答疑、随访 Prompt
+│   │   │   ├── prompts.py      # 角色、答疑、随访 Prompt
+│   │   │   └── context.py      # 工具运行上下文（ContextVar）
 │   │   └── services/
 │   │       ├── llm.py          # DeepSeek 客户端 + 离线 Mock
 │   │       ├── embeddings.py   # BGE-M3 / HTTP / 特征哈希
@@ -96,19 +105,26 @@ soud/
 │   │       ├── training_world.py # 游戏存档（房间、坐标、已观察热点）
 │   │       ├── training_judge.py # DeepSeek 语义复判（可选，只增不减）
 │   │       ├── followup.py     # 每日记录、指标聚合、阶段小结、语音草稿
+│   │       ├── memory.py       # 跨会话长期记忆：按用户去重、检索、prompt 块
 │   │       ├── audio.py        # 音频头/大小/时长校验（ffmpeg）
 │   │       ├── asr/            # ASR Provider：FunASR / HTTP / disabled
 │   │       ├── chat.py         # 会话编排：上下文 → 图 → 落库 → 缓存
 │   │       └── container.py    # 服务容器与启动自检
+│   ├── tools/                  # 模型可调用的工具：@tool 函数 + TOOLS_CHAT 注册表
+│   │   ├── knowledge.py        # search_knowledge
+│   │   ├── safety.py           # check_safety / review_reply
+│   │   ├── child.py            # get_child_profile / get_followup_context
+│   │   ├── memory.py           # remember_memory / search_memory
+│   │   └── training.py         # list_training_scenarios / get_training_script
 │   ├── knowledge/              # 20 篇知识文档 KB-01…KB-20（Markdown + front matter，约 251 块）
 │   ├── data/                   # 运行时数据：SQLite、向量索引、音频临时文件（不入库）
 │   ├── requirements/           # base / dev / asr / rag 四份依赖清单
 │   ├── scripts/                # 入库、演示数据、端到端冒烟
-│   ├── tests/                  # 66 个测试
+│   ├── test/                   # 92 个测试
 │   └── __init__.py             # 让 backend 成为包，内部导入统一走 backend.app.*
 ├── frontend/                   # Vue3 前端（工作台 / 档案 / 答疑 / 2D 游戏 / 随访 / 设置）
 │   ├── src/styles.css          # 星星的孩子设计系统：主题变量 + 统一组件样式
-│   ├── src/components/         # AppIcon / StateBlock / TrendChart / VoiceRecorder / SafetyBanner
+│   ├── src/components/         # AppIcon / StateBlock / TrendChart / SafetyBanner
 │   └── src/game/               # 统一游戏引擎：等距投影、A* 寻路、房间与角色手绘 SVG
 ├── docs/                       # 部署、设计系统、2D 游戏设计、界面截图
 ├── run.py                      # 本地启动入口：在根目录 python run.py
@@ -119,7 +135,58 @@ soud/
 └── README.md
 ```
 
-### 2.1 前端视觉系统：星星的孩子
+### 2.1 大模型入口与工具层
+
+所有模型调用只走 `backend/app/core/llm.py` 的 `get_chat_model()`：缺配置时抛 `MissingLLMConfigError`，由接口层转成一句「大模型暂不可用」，业务代码不再到处判 `if api_key`。
+
+能独立查询的能力抽成 `backend/tools/` 里的 `@tool` 函数，由 `TOOLS_CHAT` 统一注册：
+
+| 工具 | 作用 | 不可用时 |
+| --- | --- | --- |
+| `search_knowledge` | 检索 KB-01…KB-20 知识库 | 返回「暂不可用：知识库…」，绝不编造 |
+| `check_safety` | 用户输入的红线判定（急症/求诊断/用药） | 总是返回 level 结论与固定话术 |
+| `review_reply` | 回复自查 + 补免责声明 | 返回违规点与修订版 |
+| `get_child_profile` | 孩子档案 | 没绑定时直说没有 |
+| `get_followup_context` | 最近随访摘要 | 没记录时直说没有 |
+| `list_training_scenarios`、`get_training_script` | 六类情景训练脚本 | 未知 key 时提示先查清单 |
+
+两条约定：工具**只读**、失败一律返回文本而不抛异常（模型看得到，能自己向家长解释）；写入类操作（落库、推进训练状态）仍留在服务端节点里。工具需要的 services、孩子档案、随访上下文从 `backend/app/agent/context.py` 的 ContextVar 取，不放进模型可见的参数。
+
+**答疑链路按配置三选一**（`agent/graphs/main_graph.py: build_qa_node()`）：
+
+| 配置 | 走的路径 | 结果 |
+| --- | --- | --- |
+| `LLM_PROVIDER=deepseek` + 有 key | `create_agent(model, TOOLS_CHAT)`，模型自己决定查知识库 / 查档案 / 查安全 | 答案 + 引用 + 工具轨迹 |
+| `LLM_PROVIDER=deepseek` + 没 key | 直接返回「大模型暂不可用」，说清缺什么、怎么补 | 不编答案，不报 500 |
+| `LLM_PROVIDER=mock` | 确定性自省子图（Plan→Retrieve→Grade→Draft→Critique） | 离线演示与测试，元数据里标 `mocked` |
+
+无论走哪条，安全拦截、情景训练、随访记录仍是规则驱动的确定性节点，模型不参与这些判定；回答最后统一过 `review_output` + 免责声明。
+
+**长期记忆与上下文管理**（只有真实模型的 Agent 路径用到，mock 子图是无状态的）：
+
+- **会话记忆**：`AsyncSqliteSaver` 落在 `backend/data/checkpoints.sqlite3`，`thread_id` 就是会话 id。
+  同一会话第二轮只发新消息，历史由 checkpointer 累积；`CHECKPOINT_ENABLED=false` 时退回
+  "每轮把最近 N 条历史整段传入"的旧行为（`HISTORY_WINDOW`）。
+- **上下文压缩**：`ContextEditingMiddleware` 在估算输入超过 `AGENT_CONTEXT_TRIGGER_TOKENS`
+  （默认 4 万）时，清理较早的工具结果，只保留最近 `AGENT_CONTEXT_KEEP_TOOL_RESULTS` 条，
+  工具参数保留（体积小、保留了问题脉络）。长对话不会每轮重发几十 KB 的检索原文。
+- **熔断**：单轮最多 8 次模型调用、12 次工具调用，防止 agent 死循环。
+- 写入类记忆（孩子档案、随访记录）仍在 MySQL，会话结束也不丢；checkpoint 只负责对话过程。
+
+**长期记忆（跨会话）**：`user_memories` 表按 `user_id` 挂钩，换会话、重启、重新登录都还在。
+
+| 环节 | 做法 |
+| --- | --- |
+| 写入 | 模型在对话里调 `remember_memory`（偏好/事实/关注点/目标），或家长在接口里手动加 |
+| 去重 | 同一用户下内容哈希相同只保留一条，重复写只更新重要度 |
+| 读取 | `MemoryService.prompt_block()` 每轮按问题关键词取 top 5，拼进 system prompt 最前面（`dynamic_prompt`，不写进 checkpoint） |
+| 撤回 | `GET /api/v1/memories` 查看、`POST` 手动添加、`DELETE /api/v1/memories/{id}` 删除 |
+| 隔离 | 所有查询强制带 `user_id`，A 家长的记忆不会出现在 B 家长的回答里 |
+
+离线 mock 链路也会把记忆拼进 `ROLE_SYSTEM`，所以没有真实模型时同样能感觉到"它记得我"。
+
+
+### 2.2 前端视觉系统：星星的孩子
 
 后台与儿童游戏是两套界面语言，但共用同一套品牌色：
 
@@ -635,7 +702,7 @@ ngrok 提示页，点 “Visit Site” 即可；前端已在 Axios 里带上 `ng
 ## 9. 测试与验证
 
 ```bash
-python -m pytest -q               # 66 passed
+python -m pytest -q               # 92 passed
 python -m backend.scripts.smoke_e2e  # 对运行中的服务跑完整链路
 ```
 
@@ -727,7 +794,7 @@ python -m backend.scripts.smoke_e2e  # 对运行中的服务跑完整链路
 
 ### 12.3 当前状态（2026-11-08）
 
-- 代码：66 个测试通过（`python -m pytest -q`），端到端冒烟覆盖答疑→安全拦截→训练→随访。
+- 代码：92 个测试通过（`python -m pytest -q`），端到端冒烟覆盖答疑→安全拦截→训练→随访。
 - 知识库：`knowledge/` 20 篇 Markdown、约 251 个检索块；待专业审核。
 - 文档：3 张项目架构图；`README.md` 已改为项目资料说明。
 - 待补：100 条家长真实问题的 RAG 评估集、专家审核工作流、小样本可用性测试、临床效果验证。

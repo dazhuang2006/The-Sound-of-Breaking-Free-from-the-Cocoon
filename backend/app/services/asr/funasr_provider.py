@@ -10,8 +10,8 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
-from backend.app.core.config import Settings
 from backend.app.core.logging import get_logger
+from backend.app.core.settings import Settings
 from backend.app.services.asr.base import ASRError, ASRProvider, ASRUnavailableError, TranscriptionResult
 
 logger = get_logger(__name__)

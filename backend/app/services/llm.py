@@ -14,8 +14,8 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from backend.app.core.config import Settings
 from backend.app.core.logging import get_logger
+from backend.app.core.settings import Settings
 
 logger = get_logger(__name__)
 

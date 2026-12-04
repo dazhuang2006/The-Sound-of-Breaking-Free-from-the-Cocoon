@@ -10,8 +10,8 @@ from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import func, select
 
-from backend.app.core.config import get_settings
 from backend.app.core.security import hash_password
+from backend.app.core.settings import get_settings
 from backend.app.db.base import dispose_engine, get_session_factory, init_db
 from backend.app.db.models import Child, FollowupRecord, User
 from backend.app.services.container import build_services, close_services

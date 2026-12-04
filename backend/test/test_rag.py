@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from backend.app.core.config import get_settings
+from backend.app.core.settings import get_settings
 from backend.app.services.embeddings import HashEmbedder
 from backend.app.services.knowledge import (
     KnowledgeBase,

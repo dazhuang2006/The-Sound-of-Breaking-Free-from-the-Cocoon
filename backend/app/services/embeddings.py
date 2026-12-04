@@ -16,13 +16,12 @@ import math
 import re
 from abc import ABC, abstractmethod
 from collections import Counter
-from functools import lru_cache
 
 import httpx
 import numpy as np
 
-from backend.app.core.config import Settings, get_settings
 from backend.app.core.logging import get_logger
+from backend.app.core.settings import Settings, get_settings
 
 logger = get_logger(__name__)
 
@@ -180,13 +179,9 @@ def build_embedder(settings: Settings | None = None) -> Embedder:
                 settings.embedding_http_model,
                 settings.embedding_http_api_key,
                 settings.embedding_dim,
+                trust_env=settings.embedding_http_trust_env,
             )
         except Exception as exc:
             logger.warning("远程嵌入不可用，降级为 hash 向量: %s", exc)
             return HashEmbedder(settings.embedding_dim)
     return HashEmbedder(settings.embedding_dim)
-
-
-@lru_cache(maxsize=1)
-def get_embedder() -> Embedder:
-    return build_embedder()

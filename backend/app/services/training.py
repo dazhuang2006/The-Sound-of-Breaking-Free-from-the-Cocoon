@@ -19,8 +19,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.app.core.config import Settings, get_settings
 from backend.app.core.logging import get_logger
+from backend.app.core.settings import Settings, get_settings
 from backend.app.db.models import TrainingSession
 from backend.app.services.safety import DISCLAIMER
 from backend.app.services.training_scripts import (

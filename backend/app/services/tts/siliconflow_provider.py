@@ -18,8 +18,8 @@ from pathlib import Path
 
 import httpx
 
-from backend.app.core.config import Settings
 from backend.app.core.logging import get_logger
+from backend.app.core.settings import Settings
 from backend.app.services.tts.base import SpeechResult, TTSError, TTSProvider, TTSUnavailableError
 
 logger = get_logger(__name__)

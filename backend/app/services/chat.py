@@ -45,6 +45,16 @@ class ChatService:
             }
             followup_context = await services.followup.recent_context(db, child.id)
 
+        # 跨会话长期记忆：按用户查，和会话/孩子都无关
+        memory_block = ""
+        if getattr(services.settings, "memory_enabled", False):
+            try:
+                memory_block = await services.memory.prompt_block(
+                    db, user, query=message, limit=services.settings.memory_inject_limit
+                )
+            except Exception:  # 记忆读取失败不能影响主流程
+                logger.warning("长期记忆读取失败", exc_info=True)
+
         db.add(ChatMessage(session_id=session.id, role="user", content=message[:4000]))
         await db.flush()
 
@@ -56,6 +66,7 @@ class ChatService:
             "history": history,
             "child_profile": profile,
             "followup_context": followup_context,
+            "memory_block": memory_block,
             "mode": session.mode,
         }
         config = {

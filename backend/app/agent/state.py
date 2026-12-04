@@ -18,6 +18,7 @@ class AgentState(TypedDict, total=False):
     history: list[dict[str, str]]
     child_profile: dict[str, Any]
     followup_context: str
+    memory_block: str  # 跨会话长期记忆（system prompt 片段）
 
     # 2D 游戏入口：直接指定训练会话，复用同一条「安全审核 → 训练推进」链路
     training_id: str | None

@@ -20,6 +20,11 @@ redis>=5.0
 
 # Agent orchestration
 langgraph>=1.0,<2.0
+# LangChain：init_chat_model（core/llm.py）与 create_agent（agent 层）
+langchain>=1.0,<2.0
+langchain-openai>=1.0,<2.0
+# 会话记忆：AsyncSqliteSaver
+langgraph-checkpoint-sqlite>=3.0,<4.0
 
 # LLM
 openai>=1.40,<3.0

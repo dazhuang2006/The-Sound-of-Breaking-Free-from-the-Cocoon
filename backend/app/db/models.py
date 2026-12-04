@@ -169,6 +169,34 @@ class FollowupSummary(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
 
+class UserMemory(Base):
+    """跨会话长期记忆：按用户挂钩，换会话、重启都还在。
+
+    只存"用户说过、且值得长期记住"的信息（偏好、孩子特征、持续关注点），
+    不存整段对话；同一条内容在同一个用户下只保留一份。
+    """
+
+    __tablename__ = "user_memories"
+    __table_args__ = (Index("ix_user_memories_user_updated", "user_id", "updated_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    child_id: Mapped[int | None] = mapped_column(
+        ForeignKey("children.id", ondelete="SET NULL"), nullable=True
+    )
+    kind: Mapped[str] = mapped_column(String(16), default="fact")  # preference/fact/concern/goal
+    content: Mapped[str] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(String(16), default="agent")  # agent/user
+    importance: Mapped[int] = mapped_column(Integer, default=3)  # 1-5
+    dedupe_key: Mapped[str] = mapped_column(String(64), index=True)
+    use_count: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow
+    )
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class SafetyEvent(Base):
     __tablename__ = "safety_events"
 
@@ -205,4 +233,5 @@ __all__ = [
     "FollowupSummary",
     "SafetyEvent",
     "KnowledgeDoc",
+    "UserMemory",
 ]

@@ -15,7 +15,7 @@ from typing import Any
 from langchain_core.runnables import RunnableConfig
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.app.agents.prompts import (
+from backend.app.agent.prompts import (
     CAUTION_INSTRUCTION,
     PLAN_SYSTEM,
     PLAN_USER_TEMPLATE,
@@ -24,7 +24,7 @@ from backend.app.agents.prompts import (
     REVISE_USER_TEMPLATE,
     ROLE_SYSTEM,
 )
-from backend.app.agents.state import AgentState
+from backend.app.agent.state import AgentState
 from backend.app.core.logging import get_logger
 from backend.app.db.models import User
 from backend.app.schemas.followup import FollowupRecordCreate
@@ -148,73 +148,6 @@ async def safety_response(state: AgentState, config: RunnableConfig) -> dict[str
     else:
         answer = ensure_disclaimer(message)
     return {"answer": answer, "meta": _empty_meta(), "citations": []}
-
-
-# ---------------------------------------------------------------- 答疑
-async def qa_answer(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
-    services, db, user = _deps(config)
-    message = state["user_message"]
-    started = time.monotonic()
-
-    hits = await services.kb.search(message)
-    citations = build_citations(hits)
-    profile = state.get("child_profile") or {}
-    verdict = state.get("safety") or {}
-    caution = verdict.get("level") == "caution"
-
-    prompt = QA_USER_TEMPLATE.format(
-        nickname=profile.get("nickname") or "孩子",
-        age_desc=profile.get("age_desc") or "年龄未填写",
-        profile_note=profile.get("profile_note") or "（无）",
-        followup_context=state.get("followup_context") or "（暂无记录）",
-        knowledge=format_context(hits),
-        question=message,
-    )
-    system_prompt = ROLE_SYSTEM + (f"\n\n{CAUTION_INSTRUCTION}" if caution else "")
-    history = (state.get("history") or [])[-6:]
-    messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt}]
-    messages.extend({"role": item["role"], "content": item["content"]} for item in history)
-    messages.append({"role": "user", "content": prompt})
-
-    meta = _empty_meta()
-    meta["retrieved"] = len(hits)
-    try:
-        response = await services.llm.chat(
-            messages,
-            task="qa",
-            context={
-                "question": message,
-                "snippets": [
-                    {
-                        "title": hit.chunk.title,
-                        "section": hit.chunk.section,
-                        "content": hit.chunk.content,
-                    }
-                    for hit in hits
-                ],
-                "caution": CAUTION_BANNER if caution else "",
-            },
-        )
-        answer = review_output(response.text).text
-        meta.update(
-            {
-                "llm_provider": response.provider,
-                "llm_model": response.model,
-                "mocked": response.mocked,
-                "latency_ms": response.latency_ms,
-            }
-        )
-        if not hits:
-            answer = f"{answer}\n\n（本次未检索到知识库条目，以上为通用居家建议。）"
-    except LLMError as exc:
-        logger.warning("答疑生成失败，使用检索兜底: %s", exc)
-        answer = _fallback_answer(hits, message)
-        meta.update({"llm_provider": "fallback", "llm_model": "retrieval-only", "mocked": False})
-
-    if caution:
-        answer = append_banner(answer, CAUTION_BANNER)
-    meta["latency_ms"] = meta.get("latency_ms") or int((time.monotonic() - started) * 1000)
-    return {"answer": answer, "citations": citations, "meta": meta, "training": None}
 
 
 def _fallback_answer(hits: list[Any], question: str) -> str:
@@ -625,6 +558,9 @@ async def draft_answer(state: AgentState, config: RunnableConfig) -> dict[str, A
         question=message,
     )
     system_prompt = ROLE_SYSTEM + (f"\n\n{CAUTION_INSTRUCTION}" if caution else "")
+    memory_block = (state.get("memory_block") or "").strip()
+    if memory_block:
+        system_prompt += f"\n\n{memory_block}"
     history = (state.get("history") or [])[-6:]
     messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt}]
     messages.extend({"role": item["role"], "content": item["content"]} for item in history)
@@ -802,7 +738,6 @@ __all__ = [
     "analyze",
     "route_after_analyze",
     "safety_response",
-    "qa_answer",
     "training_start",
     "training_turn",
     "training_end",

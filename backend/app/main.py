@@ -15,13 +15,24 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
-from backend.app.api.v1.router import api_router
-from backend.app.core.config import DEFAULT_DEV_SECRET, get_settings
+from backend.app.agent.store.persistence import close_async_checkpointer
+from backend.app.api.routes.router import api_router
 from backend.app.core.logging import configure_logging, get_logger
+from backend.app.core.settings import DEFAULT_DEV_SECRET, get_settings
 from backend.app.db.base import dispose_engine, get_session_factory, init_db
 from backend.app.services.container import build_services, close_services
 
 logger = get_logger(__name__)
+
+
+def _memory_mode(settings: Any) -> str:
+    """会话记忆 + 长期记忆的开关状态，/health 里一眼能看出来。"""
+    modes = []
+    if settings.checkpoint_enabled:
+        modes.append("checkpoint")
+    if settings.memory_enabled:
+        modes.append("longterm")
+    return "+".join(modes) or "off"
 
 
 @asynccontextmanager
@@ -39,6 +50,8 @@ async def lifespan(app: FastAPI):
     finally:
         await close_services(services)
         await dispose_engine()
+        # 关掉会话记忆的 aiosqlite 连接，否则进程会挂在它的工作线程上
+        await close_async_checkpointer()
         logger.info("服务已停止")
 
 
@@ -92,6 +105,8 @@ def create_app() -> FastAPI:
         components.update(
             {
                 "llm": services.llm.provider,
+                "llm_configured": settings.llm_configured,
+                "memory": _memory_mode(settings),
                 "embedder": services.embedder.name,
                 "vector_store": services.store.name,
                 "cache": services.cache.name,

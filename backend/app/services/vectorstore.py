@@ -14,8 +14,8 @@ from typing import Any
 
 import numpy as np
 
-from backend.app.core.config import Settings, get_settings
 from backend.app.core.logging import get_logger
+from backend.app.core.settings import Settings, get_settings
 
 logger = get_logger(__name__)
 

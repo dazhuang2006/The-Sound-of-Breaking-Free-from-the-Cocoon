@@ -12,8 +12,8 @@ import time
 from abc import ABC, abstractmethod
 from typing import Any
 
-from backend.app.core.config import Settings
 from backend.app.core.logging import get_logger
+from backend.app.core.settings import Settings
 
 logger = get_logger(__name__)
 

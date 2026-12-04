@@ -7,8 +7,8 @@ from __future__ import annotations
 
 import asyncio
 
-from backend.app.core.config import get_settings
 from backend.app.core.logging import configure_logging
+from backend.app.core.settings import get_settings
 from backend.app.db.base import dispose_engine, init_db
 from backend.app.services.container import build_services, close_services
 

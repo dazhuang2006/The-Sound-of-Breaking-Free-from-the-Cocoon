@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from backend.app.core.config import Settings
 from backend.app.core.logging import get_logger
+from backend.app.core.settings import Settings
 from backend.app.services.asr.base import ASRProvider
 from backend.app.services.asr.disabled import DisabledASRProvider
 from backend.app.services.asr.funasr_provider import FunASRProvider

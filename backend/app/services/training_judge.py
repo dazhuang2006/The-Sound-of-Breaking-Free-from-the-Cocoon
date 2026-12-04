@@ -15,8 +15,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from backend.app.core.config import Settings
 from backend.app.core.logging import get_logger
+from backend.app.core.settings import Settings
 from backend.app.db.models import TrainingSession
 from backend.app.services.llm import LLMClient, LLMError
 from backend.app.services.training import Evaluation, TrainingService, normalize

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from backend.app.core.config import Settings
+from backend.app.core.settings import Settings
 from backend.app.services.tts.base import TTSProvider
 from backend.app.services.tts.disabled import DisabledTTSProvider
 from backend.app.services.tts.siliconflow_provider import SiliconFlowTTSProvider

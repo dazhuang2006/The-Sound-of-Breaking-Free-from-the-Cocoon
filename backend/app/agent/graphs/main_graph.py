@@ -45,8 +45,9 @@ from typing import Any
 
 from langgraph.graph import END, START, StateGraph
 
-from backend.app.agents import nodes
-from backend.app.agents.state import AgentState
+from backend.app.agent import nodes, qa
+from backend.app.agent.state import AgentState
+from backend.app.core.settings import get_settings
 
 
 def build_qa_subgraph() -> Any:
@@ -89,12 +90,25 @@ def build_qa_subgraph() -> Any:
     return graph.compile()
 
 
+def build_qa_node() -> Any:
+    """答疑入口按配置三选一：
+
+    - deepseek + key：工具 Agent（create_agent + TOOLS_CHAT）
+    - deepseek 无 key：直接回「大模型暂不可用」
+    - mock：确定性自省子图（离线演示 / 测试）
+    """
+    settings = get_settings()
+    if settings.llm_provider == "deepseek":
+        return qa.qa_agent if settings.llm_configured else qa.qa_unavailable
+    return build_qa_subgraph()
+
+
 def build_graph() -> Any:
     graph = StateGraph(AgentState)
 
     graph.add_node("analyze", nodes.analyze)
     graph.add_node("safety_response", nodes.safety_response)
-    graph.add_node("qa", build_qa_subgraph())
+    graph.add_node("qa", build_qa_node())
     graph.add_node("training_start", nodes.training_start)
     graph.add_node("training_turn", nodes.training_turn)
     graph.add_node("training_end", nodes.training_end)
