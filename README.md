@@ -12,9 +12,7 @@
 | 资料 | 位置 | 说明 |
 | --- | --- | --- |
 | 应用代码 | [`backend/`](backend/)、[`frontend/`](frontend/)、[`tools/`](backend/tools/)、[`test/`](backend/test/) | FastAPI + LangGraph 后端、Vue3 前端、模型可调用的工具、92 个测试 |
-| RAG 知识库 | [`knowledge/`](backend/knowledge/) | 20 篇 Markdown（KB-01…KB-20），带来源分级与审核状态，约 251 个检索块 |
-| 初版留档 | [`knowledge_archive_v1/`](knowledge_archive_v1/) | 最初 11 篇知识文档，已被 20 篇版本替代，仅留档 |
-| 架构图 | [`docs/diagrams/`](docs/diagrams/) | 系统架构、LangGraph 主图、答疑子图三张 PNG |
+| RAG 知识库 | [`backend/knowledge/`](backend/knowledge/) | 20 篇 Markdown（KB-01…KB-20），带来源分级与审核状态，约 251 个检索块 |
 | 部署与设计文档 | [`docs/`](docs/) | 部署清单、设计系统、2D 游戏设计、界面截图 |
 
 ## 目录
@@ -80,11 +78,11 @@ soud/
 │   │   │   ├── llm.py          # 唯一的模型入口：get_chat_model + MissingLLMConfigError
 │   │   │   ├── logging.py
 │   │   │   └── security.py
-│   │   ├── db/                 # 异步引擎、ORM 模型（9 张表）
+│   │   ├── db/                 # 异步引擎、ORM 模型（10 张表，含长期记忆）
 │   │   ├── schemas/            # Pydantic 请求/响应模型
 │   │   ├── api/routes/         # auth / children / chat / training / game / followup / knowledge / memory / safety
 │   │   ├── agent/
-│   │   │   ├── graphs/main_graph.py # 主图 + 答疑子图装配
+│   │   │   ├── graphs/main_graph.py # 主图 + 答疑子图装配（答疑按配置三选一）
 │   │   │   ├── build.py        # create_agent：工具 + 熔断 + 上下文压缩 + checkpointer
 │   │   │   ├── runner.py       # 跑一轮：thread_id、调用统计
 │   │   │   ├── qa.py           # 答疑节点（Agent / 暂不可用 两态）
@@ -149,6 +147,8 @@ soud/
 | `get_child_profile` | 孩子档案 | 没绑定时直说没有 |
 | `get_followup_context` | 最近随访摘要 | 没记录时直说没有 |
 | `list_training_scenarios`、`get_training_script` | 六类情景训练脚本 | 未知 key 时提示先查清单 |
+| `remember_memory` | 写一条长期记忆（偏好 / 事实 / 关注点） | 没有会话上下文时直说 |
+| `search_memory` | 查这位家长的长期记忆 | 没找到就直说没有 |
 
 两条约定：工具**只读**、失败一律返回文本而不抛异常（模型看得到，能自己向家长解释）；写入类操作（落库、推进训练状态）仍留在服务端节点里。工具需要的 services、孩子档案、随访上下文从 `backend/app/agent/context.py` 的 ContextVar 取，不放进模型可见的参数。
 
@@ -258,7 +258,7 @@ flowchart TB
 
 ## 4. LangGraph 工作流
 
-一个主图（安全审核 + 意图路由）+ 一个**自反思答疑子图** + 训练/随访/闲聊分支，**没有为了「多智能体」而拆 Agent**：
+一个主图（安全审核 + 意图路由）+ 一个**自反思答疑子图** + 训练/随访/闲聊分支。答疑还有一条工具 Agent 支路（`LLM_PROVIDER=deepseek` 且配了 Key 时启用），安全/训练/随访始终走确定性节点：
 
 ```mermaid
 flowchart LR
@@ -298,7 +298,7 @@ flowchart TD
     C -->|通过| F["finalize_answer<br/>免责声明 + 引用<br/>轨迹写入 meta"]
 ```
 
-> **图片版（架构图）**：`docs/diagrams/01-architecture.png`、`02-langgraph-main.png`、`03-langgraph-qa-subgraph.png`。
+> 架构图为上面的 Mermaid 内嵌版本（不再维护 PNG 副本）。
 
 几条关键设计：
 
@@ -307,6 +307,12 @@ flowchart TD
 - **两条回边都有上限**（检索 2 轮、修订 1 轮），图一定收敛，不会出现"自我反思到死循环"；
 - **自审是确定性规则**（回答长度、是否带 `[n]` 引用、与提问的词法重合度、是否有检索证据），不依赖模型自我评价，结果可复现；
 - **执行轨迹可展示**：每个节点把摘要写进 `state.trace`，最终随响应返回 `meta.agent_trace`，前端或架构图可以直接画出来。
+
+**答疑的第二条支路（工具 Agent）**：`LLM_PROVIDER=deepseek` 且配了 Key 时，`qa` 节点换成 `create_agent(model, TOOLS_CHAT)`：
+
+- 模型自己决定调 `search_knowledge` / `get_child_profile` / `check_safety` 等工具，`meta.agent_trace` 里能看到调用顺序；
+- 带**会话记忆**（checkpoint，`thread_id`=会话 id）、**上下文压缩**（超 4 万 token 清旧工具结果）、**跨会话长期记忆**（`user_memories` 按用户注入 system prompt）；
+- 没配 Key 时直接回一句「大模型暂不可用」，不假装有模型。
 
 意图路由是可解释的规则，而不是让 LLM 猜：
 
@@ -635,6 +641,7 @@ ngrok 提示页，点 “Visit Site” 即可；前端已在 Axios 里带上 `ng
 | GET | `/auth/me` | 当前用户 |
 | GET/POST | `/children` | 孩子档案列表 / 创建 |
 | POST | `/chat` | **核心入口**：答疑、训练、随访记录、阶段总结 |
+| POST | `/chat/stream` | SSE 流式答疑（心跳 + 增量文本） |
 | GET | `/chat/sessions` | 会话列表 |
 | GET | `/chat/sessions/{id}` | 会话详情（含消息与引用） |
 | DELETE | `/chat/sessions/{id}` | 删除会话 |
@@ -660,6 +667,8 @@ ngrok 提示页，点 “Visit Site” 即可；前端已在 Axios 里带上 `ng
 | GET | `/knowledge/docs` | 知识文档与块数 |
 | POST | `/knowledge/search` | 检索调试（返回向量/词法/融合分数） |
 | POST | `/knowledge/ingest` | 重新入库（professional / admin） |
+| GET/POST | `/memories` | 长期记忆列表 / 手动添加一条 |
+| DELETE | `/memories/{id}` | 删除一条长期记忆（家长可撤回） |
 | GET | `/safety/events` | 安全事件审计（admin） |
 | GET | `/health` | 健康检查（组件与知识块数量） |
 
@@ -694,6 +703,7 @@ ngrok 提示页，点 “Visit Site” 即可；前端已在 Axios 里带上 `ng
 | `followup_summaries` | 阶段小结正文与聚合指标 |
 | `safety_events` | 安全拦截审计 |
 | `knowledge_docs` | 知识文档 checksum 与块数 |
+| `user_memories` | 跨会话长期记忆（按 `user_id` 隔离，内容去重，可删除） |
 
 生产环境建议用 Alembic 管理迁移（当前为 `create_all`，便于演示）。
 
@@ -715,7 +725,11 @@ python -m backend.scripts.smoke_e2e  # 对运行中的服务跑完整链路
 - `test_game.py`：六个世界与训练脚本逐字对齐、跨房间顺序、角色锚点、存档往返、越界夹取、游戏回合复用训练流程、安全兜底、越权 404；
 - `test_chat_api.py`：答疑引用、急症拦截、聊天内模式切换、会话增删、401；
 - `test_audio.py`：音频头校验、大小/时长限制、ASR 成功/超时/未启用、草稿结构、越权与未登录；
-- `test_followup.py`：记录校验、指标均值、阶段小结、跨用户隔离。
+- `test_followup.py`：记录校验、指标均值、阶段小结、跨用户隔离；
+- `test_tools.py`：工具注册表、无上下文降级、知识库格式化、安全判定；
+- `test_qa_agent.py`：答疑三态分派（mock / 有 Key / 无 Key 兜底）、工具命中回填引用；
+- `test_memory.py`：checkpoint 持久化、同会话消息累积、有无记忆两种历史传递；
+- `test_longterm_memory.py`：记忆增删查、去重、按用户隔离、prompt 注入。
 
 冒烟脚本会依次验证：登录 → 健康检查 → RAG 答疑（带引用）→ 安全拦截 → 聊天内训练 → 训练小结 → 随访记录与阶段小结 → 知识检索。
 
@@ -735,7 +749,12 @@ python -m backend.scripts.smoke_e2e  # 对运行中的服务跑完整链路
 | `CACHE_ENABLED` | `true` | Redis 不可用时自动使用进程内缓存 |
 | `RAG_TOP_K` / `RAG_MIN_SCORE` | 4 / 0.3 | 召回条数与融合分数阈值 |
 | `RAG_CHUNK_SIZE` / `OVERLAP` | 320 / 60 | 切块参数 |
-| `HISTORY_WINDOW` | 10 | 送入模型的历史消息条数 |
+| `HISTORY_WINDOW` | 10 | 关闭会话记忆时，送入模型的历史消息条数 |
+| `CHECKPOINT_ENABLED` | `true` | 会话记忆（AsyncSqliteSaver），落 `backend/data/checkpoints.sqlite3` |
+| `MEMORY_ENABLED` | `true` | 跨会话长期记忆，按用户注入 |
+| `MEMORY_INJECT_LIMIT` | 5 | 每轮注入几条长期记忆 |
+| `AGENT_CONTEXT_TRIGGER_TOKENS` | 40000 | 超过就压缩较早的工具结果 |
+| `LLM_TRUST_ENV` | `false` | 关掉 httpx 代理探测（`NO_PROXY` 带 `[::1]` 时会报 InvalidURL） |
 | `TRAINING_MAX_HINT_LEVEL` | 2 | 分层提示层数（第 3 次给示范） |
 | `GAME_LLM_JUDGE` | `true` | 2D 游戏里的儿童回答是否允许 DeepSeek 语义复判（仅 `LLM_PROVIDER=deepseek` 生效） |
 
@@ -772,9 +791,7 @@ python -m backend.scripts.smoke_e2e  # 对运行中的服务跑完整链路
 
 | 资料 | 位置 | 说明 |
 | --- | --- | --- |
-| RAG 知识库 | [`knowledge/`](backend/knowledge/) | 20 篇 Markdown（KB-01…KB-20），约 251 个检索块；应用实际读取这里 |
-| 初版留档 | [`knowledge_archive_v1/`](knowledge_archive_v1/) | 最初 11 篇知识文档，已下线，仅留档 |
-| 架构图 | [`docs/diagrams/`](docs/diagrams/) | 系统架构、LangGraph 主图、答疑子图三张 PNG |
+| RAG 知识库 | [`backend/knowledge/`](backend/knowledge/) | 20 篇 Markdown（KB-01…KB-20），约 251 个检索块；应用实际读取这里 |
 
 **边界**：`knowledge/` 里的 20 篇是二次整理稿，全部标为“待儿童保健 / 发育行为 / 康复专业人员审核”，上线前必须由专业人员逐条审核。当前没有使用真实儿童病历或网络爬取数据，演示数据为合成数据。
 
@@ -792,11 +809,13 @@ python -m backend.scripts.smoke_e2e  # 对运行中的服务跑完整链路
 
 项目自有内容：六类情景训练脚本、随访字段、2D 游戏世界配置来自 [`app/services/`](backend/app/services/)，属于产品设计，不替代临床指南。
 
-### 12.3 当前状态（2026-11-08）
+### 12.3 当前状态（2026-12-04）
 
 - 代码：92 个测试通过（`python -m pytest -q`），端到端冒烟覆盖答疑→安全拦截→训练→随访。
-- 知识库：`knowledge/` 20 篇 Markdown、约 251 个检索块；待专业审核。
-- 文档：3 张项目架构图；`README.md` 已改为项目资料说明。
+- 大模型：统一入口 `core/llm.py`；`deepseek` 走工具 Agent，`mock` 走确定性自省子图，无 Key 时明确提示不可用。
+- 记忆：会话级 checkpoint + 跨会话 `user_memories`（按用户隔离、可删除）。
+- 知识库：`backend/knowledge/` 20 篇 Markdown、约 251 个检索块；待专业审核。
+- 文档：架构图用 README 内嵌 Mermaid 维护，不再维护 PNG 副本。
 - 待补：100 条家长真实问题的 RAG 评估集、专家审核工作流、小样本可用性测试、临床效果验证。
 
 ---
