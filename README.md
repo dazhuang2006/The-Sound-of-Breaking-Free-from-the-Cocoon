@@ -60,7 +60,7 @@
 
 | 层次 | 选型 |
 | --- | --- |
-| LLM | DeepSeek API（OpenAI 兼容）、JSON 结构化输出 |
+| LLM | DeepSeek（主）/ SiliconFlow（备），OpenAI 兼容、JSON 结构化输出 |
 | Agent 编排 | LangGraph 1.x 主工作流 + 条件路由 |
 | RAG | 云端嵌入接口（SiliconFlow / OpenAI 兼容）/ 特征哈希降级、Milvus / 内存向量库、混合检索 |
 | 后端 | FastAPI、Pydantic v2、SQLAlchemy 2.0 Async ORM |
@@ -82,10 +82,10 @@ soud/
 │   │   ├── schemas/            # Pydantic 请求/响应模型
 │   │   ├── api/routes/         # auth / children / chat / training / game / followup / knowledge / memory / safety
 │   │   ├── agent/
-│   │   │   ├── graphs/main_graph.py # 主图 + 答疑子图装配（答疑按配置三选一）
-│   │   │   ├── build.py        # create_agent + 中间件（记忆 / 熔断 / 上下文压缩）+ checkpointer
-│   │   │   ├── runner.py       # 跑一轮：thread_id、调用统计
-│   │   │   ├── qa.py           # 答疑节点（Agent / 暂不可用 两态）
+│   │   │   ├── graphs/main_graph.py # 主图装配 + 答疑路由（工具 Agent / 离线子图 / 暂不可用）
+│   │   │   ├── build.py        # create_agent + 中间件（熔断 / 上下文压缩）+ checkpointer
+│   │   │   ├── runner.py       # 跑一轮：thread_id、长期记忆注入、调用统计
+│   │   │   ├── qa.py           # 答疑节点（Agent / 离线子图 / 暂不可用）
 │   │   │   ├── store/persistence.py # AsyncSqliteSaver，会话记忆落盘
 │   │   │   ├── nodes.py        # 9 个节点（含安全拦截与路由、游戏回合入口）
 │   │   │   ├── state.py        # 状态定义
@@ -121,7 +121,7 @@ soud/
 │   │   └── training.py         # list_training_scenarios / get_training_script
 │   ├── knowledge/              # 20 篇知识文档 KB-01…KB-20（Markdown + front matter，约 251 块）
 │   ├── data/                   # 运行时数据：SQLite、向量索引、音频临时文件（不入库）
-│   ├── requirements/           # base / dev / asr / rag 四份依赖清单
+│   ├── requirements/           # base / dev 两份依赖清单
 │   ├── scripts/                # 入库、演示数据、端到端冒烟
 │   ├── test/                   # 96 个测试
 │   └── __init__.py             # 让 backend 成为包，内部导入统一走 backend.app.*
@@ -161,7 +161,7 @@ soud/
 
 | 配置 | 走的路径 | 结果 |
 | --- | --- | --- |
-| 配了可用模型（DeepSeek 优先，其次 SiliconFlow） | `create_agent(model, TOOLS_CHAT, middleware=…)` 生成的 ReAct 图，模型自己决定查知识库 / 查档案 / 查安全 | 答案 + 引用 + 工具轨迹 |
+| 配了可用模型（DeepSeek 优先，其次 SiliconFlow） | `create_agent(model, TOOLS_CHAT, system_prompt=SYSTEM_PROMPT, middleware=…)` 生成的 ReAct 图，模型自己决定查知识库 / 查档案 / 查安全 | 答案 + 引用 + 工具轨迹 |
 | 显式指定 `deepseek` / `siliconflow` 但没 key | 直接返回「大模型暂不可用」，说清缺什么、怎么补 | 不编答案，不报 500 |
 | `LLM_PROVIDER=mock`（或 auto 且没有任何 key） | 确定性自省子图（Plan→Retrieve→Grade→Draft→Critique） | 离线演示与测试，元数据里标 `mocked` |
 
@@ -189,7 +189,7 @@ soud/
 | 前端 | 左侧「长期记忆」页（`/memories`）：分组列表、手动添加、逐条删除；答疑气泡上会显示「参考 N 条长期记忆」 |
 | 隔离 | 所有查询强制带 `user_id`，A 家长的记忆不会出现在 B 家长的回答里 |
 
-离线 mock 链路也会把记忆拼进 `ROLE_SYSTEM`，所以没有真实模型时同样能感觉到"它记得我"。
+离线 mock 链路没有 system prompt，但它会把记忆放进 `context["memory_block"]`，在回答开头点明"记得你之前提过什么"，所以没有真实模型时同样能感觉到"它记得我"。
 
 
 ### 2.2 前端视觉系统：星星的孩子
@@ -243,7 +243,7 @@ flowchart TB
         GRAPH --> SAFE[安全规则引擎]
     end
 
-    GRAPH --> LLM["DeepSeek / Mock"]
+    GRAPH --> LLM["DeepSeek → SiliconFlow / Mock"]
     RAG --> EMB["云端嵌入 / Hash"]
     RAG --> VS[("Milvus / 内存索引")]
     API --> DB[("MySQL / SQLite")]
@@ -254,7 +254,7 @@ flowchart TB
 
 | 组件 | 生产 | 默认 / 降级 |
 | --- | --- | --- |
-| LLM | DeepSeek | Mock 模板（`meta.mocked=true` 明确标记） |
+| LLM | DeepSeek（备选 SiliconFlow） | Mock 模板（`meta.mocked=true` 明确标记） |
 | Embedding | 云端接口（`EMBEDDING_PROVIDER=http`） | 字符 n-gram 特征哈希（确定性、可测试） |
 | 向量库 | Milvus | 内存索引 + JSON 持久化 |
 | 关系库 | MySQL | SQLite + WAL |
@@ -264,14 +264,14 @@ flowchart TB
 
 ## 4. LangGraph 工作流
 
-一个主图（安全审核 + 意图路由）+ 一个**自反思答疑子图** + 训练/随访/闲聊分支。答疑还有一条工具 Agent 支路（配了真实模型时启用，provider 优先级 **DeepSeek → SiliconFlow**），安全/训练/随访始终走确定性节点：
+一个主图（安全审核 + 意图路由 + 训练/随访/闲聊分支），`qa` 节点按配置分两条实现：配了真实模型走工具 Agent（`create_agent` 生成的 ReAct 图，主力），没有可用模型时走确定性自省子图（离线/测试）。provider 优先级 **DeepSeek → SiliconFlow → mock**；安全、训练、随访始终是确定性节点：
 
 ```mermaid
 flowchart LR
     S((START)) --> AN["analyze<br/>意图识别 + 安全预检"]
 
     AN -->|急症 / 诊断 / 用药| SR["safety_response<br/>固定安全话术"]
-    AN -->|答疑| QA["qa 子图<br/>规划 → 并行检索<br/>→ 证据评级 → 生成<br/>→ 自审 → 修订"]
+    AN -->|答疑| QA["qa 节点<br/>有模型 → 工具 Agent<br/>没模型 → 自省子图"]
     AN -->|开始训练| TS["training_start"]
     AN -->|训练中| TT["training_turn<br/>评价 → 分层提示 → 推进"]
     AN -->|结束训练| TE["training_end<br/>训练小结"]
@@ -289,7 +289,7 @@ flowchart LR
     CH --> E
 ```
 
-答疑子图是本项目最「像 Agent」的部分——**它会因为证据不足而重新检索，也会因为自审不过而重写答案**：
+**离线自省子图**（没有可用模型时启用，保证全链路不依赖外部 API）：只有 `draft_answer` 用 Mock 模板生成草稿，规划、评级、自审、修订都是确定性规则，结果可复现：
 
 ```mermaid
 flowchart TD
@@ -299,7 +299,7 @@ flowchart TD
     W --> R
     G -->|证据充足 / 已达上限| D["draft_answer<br/>模型失败则检索兜底"]
     D --> C["self_critique<br/>长度 / 引用 / 相关性 / 证据"]
-    C -->|不达标 且 未修订过| V["revise_answer<br/>有模型用模型改<br/>没有则确定性补丁"]
+    C -->|不达标 且 未修订过| V["revise_answer<br/>确定性补丁"]
     V --> C
     C -->|通过| F["finalize_answer<br/>免责声明 + 引用<br/>轨迹写入 meta"]
 ```
@@ -308,13 +308,14 @@ flowchart TD
 
 几条关键设计：
 
-- **规划可降级**：有真实模型时用 JSON 模式让模型拆检索式；`mock` 或模型失败时退化为规则拆句（同义扩展 + 分句），不会因为没 Key 就断链；
+- **规划不调模型**：同义扩展 + 分句的规则拆检索式，离线、可复现；
 - **真并行**：多条检索式同时召回，按 `chunk.id` 去重取最高分，而不是串行跑多次；
 - **两条回边都有上限**（检索 2 轮、修订 1 轮），图一定收敛，不会出现"自我反思到死循环"；
 - **自审是确定性规则**（回答长度、是否带 `[n]` 引用、与提问的词法重合度、是否有检索证据），不依赖模型自我评价，结果可复现；
+- **修订是确定性补丁**：补引用提示、扩写过短回答、无依据时加说明，不依赖模型改写；
 - **执行轨迹可展示**：每个节点把摘要写进 `state.trace`，最终随响应返回 `meta.agent_trace`，前端或架构图可以直接画出来。
 
-**答疑的第二条支路（工具 Agent）**：配了真实模型时，`qa` 节点换成 `build.py` 里 `create_agent(...)` 装配出的图（模型调用与 `tools` 循环由框架生成，不手写节点）：
+**答疑主力：工具 Agent（配了真实模型时）**：此时 `qa` 节点换成 `build.py` 里 `create_agent(...)` 装配出的图（模型调用与 `tools` 循环由框架生成，不手写节点）：
 
 ```text
 model ⇄ tools   （ReAct 循环，框架内部实现）
@@ -331,7 +332,7 @@ model ⇄ tools   （ReAct 循环，框架内部实现）
 - 当前会话存在进行中的训练 → 其余输入都视为训练回合（**训练绑定发起它的聊天会话，不会劫持其他会话**）；
 - 「记录」+ 至少两个可解析指标（情绪 1–5、睡眠小时、完成度 %）→ 随访记录；
 - 「阶段总结 / 周总结」→ 随访小结；
-- 其余 → 进入上面的答疑子图。
+- 其余 → 答疑：有可用模型交给工具 Agent，否则进离线自省子图。
 
 每个节点只依赖注入进来的服务（`config["configurable"]`），因此可以直接对单个节点做单元测试，也可以把服务替换成桩实现。
 
@@ -368,7 +369,7 @@ model ⇄ tools   （ReAct 循环，框架内部实现）
 
 几个刻意的选择：
 
-- **保留词法分数**：康复语料里「感觉统合」「辅助沟通」「听觉敏感」等专有名词，纯向量在低资源模型下容易漏召回；
+- **保留词法分数**：康复语料里「感觉统合」「辅助沟通」「听觉敏感」等专有名词，纯向量召回不够稳定；
 - **阈值之下不兜底**：很多 RAG Demo 会在没命中时返回「最相似的一条」，医疗场景下这比直说「没检索到」更危险；
 - **引用可追溯**：每条引用带标题、章节、来源、片段摘要，家长可以自行核查；
 - **切分尊重文档结构**：先按 `##` 分节，再在节内按句子边界滑窗（320 字 / 60 重叠），避免把一句话切断。
@@ -738,8 +739,9 @@ python -m backend.scripts.smoke_e2e  # 对运行中的服务跑完整链路
 - `test_game.py`：六个世界与训练脚本逐字对齐、跨房间顺序、角色锚点、存档往返、越界夹取、游戏回合复用训练流程、安全兜底、越权 404；
 - `test_chat_api.py`：答疑引用、急症拦截、聊天内模式切换、会话增删、401；
 - `test_audio.py`：音频头校验、大小/时长限制、ASR 成功/超时/未启用、草稿结构、越权与未登录；
+- `test_tts.py`：语音合成缓存命中、长文本分段、未启用时 503、越权；
 - `test_followup.py`：记录校验、指标均值、阶段小结、跨用户隔离；
-- `test_tools.py`：工具注册表、无上下文降级、知识库格式化、安全判定；
+- `test_tools.py`：工具注册表、无上下文降级、检索工具封装、安全判定；
 - `test_qa_agent.py`：答疑三态分派（mock / 有 Key / 无 Key 兜底）、工具命中回填引用；
 - `test_memory.py`：checkpoint 持久化、同会话消息累积、有无记忆两种历史传递；
 - `test_longterm_memory.py`：记忆增删查、去重、按用户隔离、prompt 注入。
@@ -758,7 +760,6 @@ python -m backend.scripts.smoke_e2e  # 对运行中的服务跑完整链路
 | `DEEPSEEK_API_KEY` | 空 | 第一优先级，最高；也可写成 `LLM_API_KEY` |
 | `DEEPSEEK_MODEL` | `deepseek-flash` | 也可写成 `LLM_MODEL` |
 | `SILICONFLOW_API_KEY` | 空 | 第二优先级（OpenAI 兼容备用端点） |
-| `DEEPSEEK_API_KEY` | 空 | 为空时自动降级 Mock |
 | `EMBEDDING_PROVIDER` | `hash` | `hash`（离线兜底）/ `http`（云端接口） |
 | `VECTOR_BACKEND` | `memory` | `memory` / `milvus` |
 | `DATABASE_URL` | SQLite | `mysql+aiomysql://...` |
