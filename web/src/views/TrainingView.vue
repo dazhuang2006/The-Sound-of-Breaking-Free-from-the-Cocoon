@@ -61,6 +61,7 @@ async function init() {
   } finally {
     loading.value = false
   }
+  if (active.value) await scrollBottom()
 }
 
 async function start(key) {

@@ -1,4 +1,4 @@
-import { http } from './client'
+import { http, streamChat } from './client'
 
 export const authApi = {
   register: (payload) => http.post('/auth/register', payload),
@@ -13,6 +13,7 @@ export const childrenApi = {
 
 export const chatApi = {
   send: (payload) => http.post('/chat', payload),
+  stream: (payload, handlers) => streamChat(payload, handlers),
   sessions: () => http.get('/chat/sessions'),
   session: (id) => http.get(`/chat/sessions/${id}`),
   remove: (id) => http.delete(`/chat/sessions/${id}`)

@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
@@ -63,6 +63,24 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
     app.include_router(api_router, prefix=settings.api_prefix)
+
+    @app.middleware("http")
+    async def frontend_cache_headers(request: Request, call_next):
+        """Keep the SPA entry uncached, but let hashed assets be cached forever.
+
+        Without this, a browser can keep an old index.html after a deploy and
+        request lazy-route chunks that no longer exist; the first navigation
+        then fails until a hard refresh.
+        """
+        response = await call_next(request)
+        path = request.url.path
+        if path in {"/", "/index.html"}:
+            response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+            response.headers["Pragma"] = "no-cache"
+            response.headers["Expires"] = "0"
+        elif path.startswith("/assets/"):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response
 
     @app.get("/health", tags=["运维"], summary="健康检查")
     async def health() -> dict[str, Any]:

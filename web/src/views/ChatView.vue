@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { chatApi } from '../api'
 import { apiError } from '../api/client'
@@ -62,7 +62,12 @@ function traceDetail(step) {
   return parts.join(' · ')
 }
 
+const SESSION_PREVIEW = 5
 const sessions = ref([])
+const showAllSessions = ref(false)
+const visibleSessions = computed(() =>
+  showAllSessions.value ? sessions.value : sessions.value.slice(0, SESSION_PREVIEW)
+)
 const sessionId = ref(null)
 const sessionTitle = ref('')
 const sessionMode = ref('qa')
@@ -72,6 +77,7 @@ const sending = ref(false)
 const loadingSession = ref(false)
 const error = ref('')
 const loadError = ref('')
+const streamingMessage = ref(null)
 const pendingSessionId = ref(null)
 const messagesEl = ref(null)
 const showVoice = ref(false)
@@ -187,12 +193,16 @@ async function openSession(id) {
         safety: item.safety_level && item.safety_level !== 'normal' ? { level: item.safety_level } : null,
         intent: item.intent
       }))
-    await scrollToBottom()
   } catch (e) {
     if (seq !== openSeq) return
     loadError.value = apiError(e)
   } finally {
-    if (seq === openSeq) loadingSession.value = false
+    if (seq === openSeq) {
+      // Render the messages first, then scroll; otherwise the old loading
+      // block's scroll height is measured and a long conversation opens blank.
+      loadingSession.value = false
+      await scrollToBottom()
+    }
   }
 }
 
@@ -204,6 +214,7 @@ function newChat() {
   sessionTitle.value = ''
   sessionMode.value = 'qa'
   messages.value = []
+  showAllSessions.value = false
   error.value = ''
   loadError.value = ''
   pendingSessionId.value = null
@@ -230,29 +241,54 @@ async function send(text) {
   messages.value.push({ role: 'user', content })
   input.value = ''
   sending.value = true
+
+  const assistant = reactive({
+    role: 'assistant',
+    content: '',
+    status: '正在检索知识库并生成回答…',
+    citations: [],
+    safety: null,
+    intent: null,
+    meta: null,
+    training: null
+  })
+  messages.value.push(assistant)
+  streamingMessage.value = assistant
   await scrollToBottom()
+
   try {
-    const { data } = await chatApi.send({
-      message: content,
-      session_id: sessionId.value,
-      child_id: store.childId
-    })
-    sessionId.value = data.session_id
-    messages.value.push({
-      role: 'assistant',
-      content: data.reply,
-      citations: data.citations || [],
-      safety: data.safety,
-      intent: data.intent,
-      meta: data.meta,
-      training: data.training
-    })
-    if (autoRead.value) {
-      setTimeout(() => speak(data.reply), 300)
-    } else if (speechSupported) {
-      // 没开自动朗读时，后台先把前两句合成好；用户点喇叭时直接命中缓存
-      void prefetchSpeech(data.reply)
-    }
+    await chatApi.stream(
+      {
+        message: content,
+        session_id: sessionId.value,
+        child_id: store.childId
+      },
+      {
+        onStatus(message) {
+          if (!assistant.content) assistant.status = message || assistant.status
+        },
+        onHeartbeat(data) {
+          if (!assistant.content) assistant.status = data.message || '仍在生成，请稍候…'
+        },
+        onMeta(data) {
+          sessionId.value = data.session_id
+          sessionMode.value = data.mode || sessionMode.value
+          assistant.citations = data.citations || []
+          assistant.safety = data.safety
+          assistant.intent = data.intent
+          assistant.meta = data.meta
+          assistant.training = data.training
+          assistant.status = '正在输出…'
+        },
+        onDelta(chunk) {
+          if (!chunk) return
+          if (assistant.status) assistant.status = ''
+          assistant.content += chunk
+          void scrollToBottom()
+        }
+      }
+    )
+
     await loadSessions()
     // 首条消息发出后后端会给会话起标题，这里同步到右侧标题，避免一直显示「新的对话」
     const current = sessions.value.find((item) => item.id === sessionId.value)
@@ -260,10 +296,18 @@ async function send(text) {
       sessionTitle.value = current.title || sessionTitle.value
       sessionMode.value = current.mode || sessionMode.value
     }
+    if (autoRead.value) {
+      setTimeout(() => speak(assistant.content), 300)
+    } else if (speechSupported) {
+      // 没开自动朗读时，后台先把前两句话合成好；用户点喇叭时直接命中缓存
+      void prefetchSpeech(assistant.content)
+    }
   } catch (e) {
     error.value = apiError(e)
+    if (!assistant.content) assistant.status = '生成失败，请重试'
   } finally {
     sending.value = false
+    streamingMessage.value = null
     await scrollToBottom()
   }
 }
@@ -302,7 +346,7 @@ function timeLabel(value) {
       </div>
       <div class="session-list">
         <div
-          v-for="item in sessions"
+          v-for="item in visibleSessions"
           :key="item.id"
           class="session-item"
           :class="{ active: item.id === sessionId }"
@@ -314,6 +358,13 @@ function timeLabel(value) {
             <AppIcon name="trash" :size="13" />
           </button>
         </div>
+        <button
+          v-if="sessions.length > SESSION_PREVIEW"
+          class="session-toggle"
+          @click="showAllSessions = !showAllSessions"
+        >
+          {{ showAllSessions ? '收起更早记录' : `展开更早记录（${sessions.length - SESSION_PREVIEW}）` }}
+        </button>
         <div v-if="!sessions.length" class="session-empty">还没有对话，先问一个问题吧。</div>
       </div>
     </aside>
@@ -410,8 +461,14 @@ function timeLabel(value) {
               :level="item.safety.level"
               :categories="item.safety.categories"
             />
-            <div class="bubble">{{ item.content }}</div>
-            <div v-if="item.role === 'assistant'" class="msg-meta">
+            <div class="bubble">
+              <span
+                v-if="item.role === 'assistant' && !item.content && item.status"
+                class="stream-status"
+              >{{ item.status }}</span>
+              <template v-else>{{ item.content }}</template>
+            </div>
+            <div v-if="item.role === 'assistant' && item.intent" class="msg-meta">
               <span class="badge primary">{{ INTENT_LABEL[item.intent] || item.intent }}</span>
               <span v-if="item.training && item.training.status === 'active'" class="badge secondary">
                 训练 {{ item.training.step_index }}/{{ item.training.total_steps }}
@@ -457,7 +514,7 @@ function timeLabel(value) {
           </div>
         </div>
 
-        <div v-if="sending" class="msg assistant">
+        <div v-if="sending && !streamingMessage" class="msg assistant">
           <div class="avatar bot">声</div>
           <div class="bubble"><span class="typing"><i></i><i></i><i></i></span></div>
         </div>

@@ -75,4 +75,15 @@ router.beforeEach(async (to) => {
   return true
 })
 
+router.onError((error) => {
+  if (!/dynamically imported module|Loading chunk|Importing a module script failed/i.test(String(error?.message || error))) return
+  try {
+    if (sessionStorage.getItem('pojian_chunk_reload')) return
+    sessionStorage.setItem('pojian_chunk_reload', '1')
+  } catch {
+    /* private mode: still try one reload */
+  }
+  window.location.reload()
+})
+
 export default router

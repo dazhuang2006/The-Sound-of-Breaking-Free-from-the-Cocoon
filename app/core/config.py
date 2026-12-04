@@ -53,7 +53,8 @@ class Settings(BaseSettings):
     llm_provider: Literal["mock", "deepseek"] = "mock"
     deepseek_api_key: str = ""
     deepseek_base_url: str = "https://api.deepseek.com"
-    deepseek_model: str = "deepseek-chat"
+    # DeepSeek 官方当前对话模型名：deepseek-flash（已升级为 V4.1-Flash）
+    deepseek_model: str = "deepseek-flash"
     llm_temperature: float = 0.5
     llm_timeout_seconds: float = 60.0
     llm_max_tokens: int = 900

@@ -19,6 +19,8 @@
 - 其它配置（数据库、DeepSeek、ASR/TTS 等）仍然读项目根目录的 `.env`。
 """
 
+
+
 from __future__ import annotations
 
 import os
@@ -263,6 +265,10 @@ def main() -> None:
             f"启动失败：{exc}",
             f"换一个端口：PORT={port + 1} python run.py",
         )
+"""
+希望孤独症患者可以早日康复
+也希望彬彬不孤单
+"""
 
 
 if __name__ == "__main__":

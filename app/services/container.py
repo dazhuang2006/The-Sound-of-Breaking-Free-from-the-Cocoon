@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from sqlalchemy import select
+
 from app.agents.graph import build_graph
 from app.core.config import Settings, get_settings
 from app.core.logging import get_logger
@@ -114,6 +116,14 @@ async def sync_knowledge_docs(services: Services, documents: list[Any]) -> None:
                 row.source = document.source
                 row.chunk_count = chunk_count
                 row.checksum = document.checksum
+        # 知识库换版后，旧文档的 DB 记录必须清掉，否则 /knowledge/docs 会永远累加
+        if documents:
+            current_ids = {document.doc_id for document in documents}
+            stale_rows = await db.scalars(
+                select(KnowledgeDoc).where(KnowledgeDoc.id.notin_(current_ids))
+            )
+            for stale in stale_rows:
+                await db.delete(stale)
         await db.commit()
 
 
